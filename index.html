@@ -72,6 +72,13 @@
   .pane { display: none; } .pane.on { display: block; }
   .pane ol { margin: 6px 0; padding-left: 20px; }
   .target { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #e8f0ff; font-weight: 700; }
+  .real { margin-top: 22px; border-radius: 16px; padding: 14px 16px; border: 1px solid #bbf7d0; background: #f0fdf4; }
+  .real.leak { border-color: #fecaca; background: #fef2f2; }
+  .real h3 { margin: 0 0 6px; font-size: 17px; }
+  .real.leak h3 { color: var(--bad); }
+  .real ul { margin: 6px 0 4px; padding-left: 20px; }
+  .real li { margin: 3px 0; }
+  .real .ipv { font-weight: 800; font-variant-numeric: tabular-nums; }
   footer { text-align: center; color: #8a94a8; font-size: 13px; padding: 40px 0 28px; }
   .muted { color: var(--mute); font-size: 13px; }
   @media (max-width: 640px) {
@@ -110,6 +117,8 @@
       </div>
     </div>
   </section>
+
+  <div class="real" id="real" hidden></div>
 
   <h2>逐项结果 <span class="muted">点一项看说明和改法</span></h2>
   <div class="list" id="list"></div>
@@ -239,6 +248,7 @@
   const R = {};
   let ipGeo = null;
   let shodanTags = [];
+  const LEAK = { webrtc: [], v6: null, dns: null };
   function km(a, b) { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(h))); }
   function geoTest() {
     if (!navigator.geolocation) return set('geo', 'ok', 4, '浏览器没有定位功能');
@@ -284,7 +294,7 @@
 
   async function run() {
     for (const k in R) delete R[k];
-    shodanTags = [];
+    shodanTags = []; LEAK.webrtc = []; LEAK.v6 = null; LEAK.dns = null; $('real').hidden = true;
     $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz', 'xType'].forEach((k) => ($(k).textContent = '…'));
     $('rerun').disabled = true;
     render();
@@ -403,6 +413,7 @@
           const d = j && j.dns;
           if (!d || !d.ip) return set('dns', 'na', 0, '查不到 DNS 服务器');
           const china = /\bChina\b/i.test(d.geo || '') && !/Hong Kong|Taiwan|Macao|Macau/i.test(d.geo || '');
+          LEAK.dns = d;
           if (china) set('dns', 'bad', 0, `DNS 服务器在中国：${d.ip}（${d.geo}）`, '你访问哪些网站，国内运营商的 DNS 都看得到；而且国外网站会发现你的 DNS 在中国。', '在代理软件里打开「远程 DNS / fake-ip」，或在浏览器里打开「安全 DNS」并选 Cloudflare、Google。');
           else set('dns', 'ok', 12, `${d.ip}（${d.geo}）`);
         } catch (e) { set('dns', 'na', 0, '查询失败'); }
@@ -412,6 +423,7 @@
         const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
         if (!r.supported) return set('webrtc', 'ok', 12, 'WebRTC 已关闭');
         const leak = r.ips.filter((x) => !exits.has(x));
+        LEAK.webrtc = leak;
         if (!r.ips.length) set('webrtc', 'ok', 12, '读不到公网地址（已防护）');
         else if (!leak.length) set('webrtc', 'ok', 12, `读到的是出口 ${r.ips.join('、')}`);
         else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。`);
@@ -423,11 +435,33 @@
           if (!v6) return set('ipv6', 'ok', 6, '没有 IPv6 通道');
           const info = await json('https://api.ipapi.is/?q=' + encodeURIComponent(v6)).catch(() => null);
           const c = info && info.country;
+          if (c && /China/i.test(c)) LEAK.v6 = { ip: v6, where: [info.region, info.city, info.company].filter(Boolean).join(' · ') };
           if (c && /China/i.test(c)) set('ipv6', 'bad', 0, `IPv6 直连了：${v6}（${c}）`, '支持 IPv6 的网站会绕过代理，直接看到你的国内 IPv6 地址。', '在电脑网络设置里关闭 IPv6（Mac：系统设置 → 网络 → 详细信息 → TCP/IP → 配置 IPv6 选「仅本地链接」；Windows：网络适配器属性里取消勾选 IPv6），或在代理软件里开启 IPv6 接管。');
           else set('ipv6', 'ok', 6, `IPv6 也走代理：${v6}`);
         } catch (e) { set('ipv6', 'ok', 6, '没有 IPv6 通道'); }
       })(),
     ]);
+    // 真实 IP：网页能不能拿到你在国内的真实地址
+    {
+      const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
+      const found = [];
+      const look = async (x) => { try { const j = await json('https://api.ipapi.is/?q=' + encodeURIComponent(x), 6000); return [j.country, j.region, j.city, j.company || String(j.asn || '').replace(/^AS\d+\s*/, '')].filter(Boolean).join(' · '); } catch (e) { return ''; } };
+      if (cnIp && !exits.has(cnIp)) found.push({ ip: cnIp, where: cnWhere, how: '分流：国内网站走直连，看到的是你的国内宽带 IP。任何网站只要从国内服务器加载一个小文件，就能用同样办法拿到它。' });
+      for (const x of LEAK.webrtc) found.push({ ip: x, where: await look(x), how: 'WebRTC：网页不用任何权限就能读到这个地址。' });
+      if (LEAK.v6) found.push({ ip: LEAK.v6.ip, where: LEAK.v6.where, how: 'IPv6：支持 IPv6 的网站会绕过代理直接连到你。' });
+      const box = $('real');
+      if (found.length) {
+        box.className = 'real leak';
+        box.innerHTML = '<h3>检测到你的真实 IP</h3><ul>' + found.map((f) => `<li><span class="ipv">${esc(f.ip)}</span>${f.where ? '（' + esc(f.where) + '）' : ''}<br><span class="muted">${esc(f.how)}</span></li>`).join('') + '</ul>' +
+          (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `<p class="muted" style="margin:4px 0 0">另外你的 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，但看不到具体 IP。</p>` : '');
+      } else {
+        box.className = 'real';
+        box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">WebRTC、IPv6、分流这几条路都只看到出口 IP。' +
+          (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
+      }
+      box.hidden = false;
+    }
+
     // IP 类型推断：疑似 VPN（多人共用、会变）还是固定 IP
     {
       const s2 = org + ' ' + asnTxt;
