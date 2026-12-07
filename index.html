@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IP 环境检查</title>
+<meta name="description" content="检查你的出口 IP、家宽、DNS 和 WebRTC 泄漏，以及时区、语言是否和 IP 所在地一致。哪项不合格就告诉你怎么改，支持一键修改和一键恢复中国环境。">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="IP 环境检查">
+<meta property="og:description" content="10 项检查共 100 分：IP、家宽、DNS、WebRTC、时区、语言。不合格就告诉你怎么改。">
+<style>
+  :root { --ink:#14213d; --mute:#5b6880; --line:#e6ebf3; --soft:#f5f8fd; --brand:#2164f0; --brand2:#5ca3ff; --good:#16a34a; --bad:#dc2626; --warn:#d97706; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { color: var(--ink); background: #fff; font: 15px/1.65 "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  a { color: var(--brand); }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 18px; }
+  header.top { display: flex; align-items: center; gap: 10px; padding: 16px 0; }
+  header.top img { width: 30px; height: 30px; }
+  header.top b { font-size: 18px; letter-spacing: .01em; }
+  header.top a { text-decoration: none; color: inherit; display: flex; align-items: center; gap: 8px; }
+  header.top .sp { flex: 1; }
+  header.top .lnk { font-size: 14px; color: var(--mute); }
+
+  .hero { display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: center; padding: 18px 0 8px; }
+  .ring { position: relative; width: 200px; height: 200px; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .n { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .n b { display: block; font: 900 56px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .ring .n small { color: var(--mute); font-size: 13px; }
+  h1 { margin: 0 0 6px; font: 900 32px/1.25 "Noto Sans SC", system-ui, sans-serif; }
+  .lead { color: var(--mute); margin: 0 0 14px; }
+  .exit { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+  .exit div { min-width: 120px; }
+  .exit span { display: block; font-size: 12px; color: var(--mute); }
+  .exit b { font-variant-numeric: tabular-nums; word-break: break-all; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 11px; border: 0; cursor: pointer; font: 700 15px/1 inherit; font-family: inherit; text-decoration: none;
+         background: linear-gradient(135deg, var(--brand2), var(--brand)); color: #fff; box-shadow: 0 10px 22px -12px rgba(47,114,245,.7); }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+  .btn:disabled { opacity: .6; cursor: default; }
+
+  h2 { font-size: 20px; margin: 34px 0 12px; }
+  .list { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .item { border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 30px 1fr auto auto; gap: 12px; align-items: center; padding: 13px 16px; }
+  .item > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; background: #cbd5e1; }
+  .ok .dot { background: var(--good); } .bad .dot { background: var(--bad); } .part .dot { background: var(--warn); } .na .dot { background: #94a3b8; }
+  .item .t b { display: block; }
+  .item .t small { color: var(--mute); display: block; word-break: break-all; }
+  .bad .t small { color: var(--bad); }
+  .pts { font-variant-numeric: tabular-nums; color: var(--mute); font-size: 13px; white-space: nowrap; }
+  .chev { color: #94a3b8; transition: transform .15s; }
+  .item.open .chev { transform: rotate(90deg); }
+  .fix { display: none; padding: 0 16px 14px 58px; color: var(--ink); }
+  .item.open .fix { display: block; }
+  .fix p { margin: 4px 0; }
+  .fix .how { background: var(--soft); border-radius: 10px; padding: 10px 12px; margin-top: 6px; }
+  .bad .fix .how { background: #fef2f2; }
+
+  .seen { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .seen td, .seen th { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .seen th { background: var(--soft); font-size: 13px; color: var(--mute); font-weight: 600; border-top: 0; }
+
+  .fixbox { border: 1px solid #bfd3ff; background: linear-gradient(180deg, #f3f7ff, #fff); border-radius: 18px; padding: 18px; }
+  .fixbox h3 { margin: 0 0 4px; font-size: 18px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  .tabs button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 5px 14px; cursor: pointer; }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pane { display: none; } .pane.on { display: block; }
+  .pane ol { margin: 6px 0; padding-left: 20px; }
+  .target { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #e8f0ff; font-weight: 700; }
+  footer { text-align: center; color: #8a94a8; font-size: 13px; padding: 40px 0 28px; }
+  .muted { color: var(--mute); font-size: 13px; }
+  @media (max-width: 640px) {
+    .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    .exit { text-align: left; }
+    .actions { justify-content: center; }
+    h1 { font-size: 26px; }
+    .item > button { grid-template-columns: 28px 1fr auto; }
+    .item .chev { display: none; }
+    .fix { padding-left: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="hero">
+    <div class="ring" aria-live="polite">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#eef2f8" stroke-width="12"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="#2164f0" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 400"/></svg>
+      <div class="n"><div><b id="score">—</b><small id="scoreSub">检测中…</small></div></div>
+    </div>
+    <div>
+      <h1>IP 环境检查</h1>
+      <p class="lead">看看网站眼里的你，像不像 IP 所在地的本地用户。10 项共 100 分，哪项不合格就告诉你怎么改。检测都在你的浏览器里完成，结果不上传。</p>
+      <div class="exit">
+        <div><span>出口 IP</span><b id="xIp">—</b></div>
+        <div><span>所在地</span><b id="xLoc">—</b></div>
+        <div><span>运营商</span><b id="xOrg">—</b></div>
+        <div><span>IP 时区</span><b id="xTz">—</b></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="rerun" type="button">重新检测</button>
+        <a class="btn ghost" href="#fix">一键修改</a>
+      </div>
+    </div>
+  </section>
+
+  <h2>逐项结果 <span class="muted">点一项看说明和改法</span></h2>
+  <div class="list" id="list"></div>
+
+  <h2>各网站看到的你</h2>
+  <table class="seen">
+    <thead><tr><th>谁看到的</th><th>IP</th><th>地区</th></tr></thead>
+    <tbody id="seen"></tbody>
+  </table>
+  <p class="muted">ChatGPT、Claude 的结果由它们自己的服务器报告；国内网站的结果由 ip.cn 报告。分流正常时，国内网站看到的应该是你的国内 IP。</p>
+
+  <h2 id="fix">一键修改</h2>
+  <div class="fixbox">
+    <h3>建议改成：<span class="target" id="tTz">—</span> <span class="target" id="tLang">—</span></h3>
+    <p class="muted" style="margin:0">按你现在的出口 IP 所在地算出来的。换了线路再检测一次，建议会跟着变。</p>
+    <div class="tabs" id="tabs">
+      <button type="button" data-p="ext">电脑浏览器（推荐）</button>
+      <button type="button" data-p="ios">iPhone / iPad</button>
+      <button type="button" data-p="android">安卓</button>
+      <button type="button" data-p="sys">改整台电脑</button>
+    </div>
+    <div class="pane" id="p-ext">
+      <p><b>装浏览器插件 GeoMatch</b>，点一下就把浏览器的时区和语言改成 IP 所在地，同时防 WebRTC 泄漏；换线路会自动跟着改；点「恢复中国环境」就全部还原。不改电脑系统，不用重启。</p>
+      <ol>
+        <li>在 Chrome 应用商店或 Edge 加载项里搜索安装 GeoMatch。</li>
+        <li>点浏览器右上角的 GeoMatch 图标，点「匹配 IP 所在地」。</li>
+        <li>刷新这个页面，再检测一次。</li>
+      </ol>
+      <p class="muted">工具栏图标显示出口国家：绿色表示时区语言和 IP 一致，红色表示不一致。</p>
+    </div>
+    <div class="pane" id="p-ios">
+      <ol>
+        <li>设置 → 通用 → 日期与时间 → 关闭「自动设置」→ 时区选 <b class="tCity">—</b>。</li>
+        <li>设置 → 通用 → 语言与地区 → 「首选语言顺序」把 <b class="tLangName">—</b> 拖到第一，地区选 <b class="tRegion">—</b>。</li>
+        <li>设置 → 隐私与安全性 → 定位服务 → Safari 浏览器网站 → 选「永不」。</li>
+      </ol>
+      <p class="muted">恢复中国环境：时区改回「上海」或打开「自动设置」，把「简体中文」拖回第一，地区选「中国大陆」。</p>
+    </div>
+    <div class="pane" id="p-android">
+      <ol>
+        <li>设置 → 系统 → 日期和时间 → 关闭「自动设置时区」→ 选择 <b class="tCity">—</b>。</li>
+        <li>设置 → 系统 → 语言和输入法 → 语言 → 添加 <b class="tLangName">—</b> 并拖到第一位。</li>
+        <li>Chrome → 设置 → 网站设置 → 位置 → 关闭。</li>
+      </ol>
+      <p class="muted">各品牌手机菜单名字略有不同。恢复中国环境：打开「自动设置时区」，把「简体中文」拖回第一。</p>
+    </div>
+    <div class="pane" id="p-sys">
+      <p>想让整台电脑（所有软件）都变成 IP 所在地的环境，可以改系统设置：</p>
+      <p><b>Mac：</b>系统设置 → 通用 → 日期与时间 → 关闭「使用当前位置自动设置时区」→ 选 <b class="tCity">—</b>；系统设置 → 通用 → 语言与地区 → 把 <b class="tLangName">—</b> 放到第一位，地区选 <b class="tRegion">—</b>（需要重新登录）。</p>
+      <p><b>Windows：</b>设置 → 时间和语言 → 日期和时间 → 关闭「自动设置时区」→ 选 <b class="tCity">—</b>；时间和语言 → 语言和区域 → 添加 <b class="tLangName">—</b> 并移到第一位，「国家或地区」选 <b class="tRegion">—</b>。</p>
+      <p class="muted">浏览器自己的语言列表不跟系统走：Chrome 打开 chrome://settings/languages，Edge 打开 edge://settings/languages，把目标语言移到第一、删掉中文。用 GeoMatch 插件就不用管这些。</p>
+    </div>
+  </div>
+
+  <footer>开源项目 · MIT 许可</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const NO = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' };
+  const region = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'region' }); return (cc) => { try { return cc ? d.of(cc) : ''; } catch (e) { return cc; } }; } catch (e) { return (cc) => cc || ''; } })();
+  const langName = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'language' }); return (l) => { try { return d.of(l); } catch (e) { return l; } }; } catch (e) { return (l) => l; } })();
+  const COUNTRY_LANG = { US:'en-US', GB:'en-GB', CA:'en-CA', AU:'en-AU', NZ:'en-NZ', IE:'en-IE', SG:'en-SG', IN:'en-IN', PH:'en-PH', HK:'zh-HK', MO:'zh-HK', TW:'zh-TW', CN:'zh-CN',
+    JP:'ja-JP', KR:'ko-KR', DE:'de-DE', AT:'de-DE', CH:'de-DE', FR:'fr-FR', BE:'fr-FR', ES:'es-ES', MX:'es-MX', AR:'es-MX', CL:'es-MX', CO:'es-MX', IT:'it-IT', NL:'nl-NL',
+    BR:'pt-BR', PT:'pt-PT', RU:'ru-RU', TH:'th-TH', VN:'vi-VN', ID:'id-ID', MY:'ms-MY', TR:'tr-TR', AE:'ar-AE', PL:'pl-PL', SE:'sv-SE' };
+  const COUNTRY_TZ = { US:'America/New_York', GB:'Europe/London', CA:'America/Toronto', AU:'Australia/Sydney', SG:'Asia/Singapore', HK:'Asia/Hong_Kong', TW:'Asia/Taipei', CN:'Asia/Shanghai', JP:'Asia/Tokyo', KR:'Asia/Seoul', DE:'Europe/Berlin', FR:'Europe/Paris', NL:'Europe/Amsterdam' };
+  // 名字里有这些词的网络多半是机房 / 云服务器
+  const DC = /host|cloud|data ?cent|datacenter|server|vps|colo|digitalocean|amazon|aws|google|microsoft|azure|oracle|ovh|hetzner|linode|akamai|vultr|choopa|dmit|it7|bandwagon|kiwivm|cloudflare|alibaba|aliyun|tencent|m247|leaseweb|contabo|psychz|quadranet|colocrossing|zenlayer|gcore|hostinger|ionos|scaleway|racknerd|buyvm|frantech|greencloud|misaka|hytron|cdn|network solutions|internet ?initiative|sakura|kagoya|xtom|eons|ucloud|huawei|byteplus|bytedance|fastly|limelight|edgecast|stackpath|packet|equinix|servers\.com|nocix|hivelocity|wholesale|transit/i;
+  // 家庭宽带 / 手机网络运营商
+  const ISP = /comcast|charter|spectrum|at&t|att |verizon|cox |cox comm|frontier|centurylink|lumen|optimum|altice|t-mobile|tmobile|mediacom|windstream|rcn|astound|wideopenwest|sonic|google fiber|bt |british telecom|virgin|sky |talktalk|ntt|docomo|kddi|softbank|chunghwa|hinet|pccw|hkbn|hong kong broadband|hutchison|smartone|china mobile|china unicom|china telecom|singtel|starhub|m1 |telstra|optus|deutsche telekom|vodafone|orange|rogers|bell canada|shaw|telus|videotron|kt corp|sk broadband|lg u|telefonica|movistar|claro|tim |fastweb|swisscom|telenor|telia|free sas|sfr|bouygues|kpn|ziggo|proximus|jio|airtel|bharti|globe|pldt|true internet|ais|viettel|vnpt|maxis|unifi|tm net|telkom|indihome/i;
+
+  async function timed(url, ms, init = NO) {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+    try { return await fetch(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
+  }
+  async function json(url, ms = 7000) { const r = await timed(url, ms); if (!r.ok) throw new Error(r.status); return r.json(); }
+  async function text(url, ms = 7000) { const r = await timed(url, ms); if (!r.ok) throw new Error(r.status); return r.text(); }
+  const trace = (t) => Object.fromEntries(t.trim().split('\n').map((l) => l.split('=')).filter((x) => x.length === 2));
+  const isV4 = (ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip);
+  function isPublic(ip) {
+    if (!ip) return false;
+    if (ip.endsWith('.local')) return false;
+    if (isV4(ip)) {
+      const [a, b] = ip.split('.').map(Number);
+      return !(a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b < 128) || a >= 224);
+    }
+    const l = ip.toLowerCase();
+    return l.includes(':') && !(l.startsWith('fe80') || l.startsWith('fc') || l.startsWith('fd') || l === '::1');
+  }
+  function offsetOf(tz, at = new Date()) {
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]));
+      const n = new Date(at); n.setSeconds(0, 0);
+      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - n.getTime()) / 60000);
+    } catch (e) { return null; }
+  }
+  const cityOf = (tz) => (tz || '').split('/').pop().replace(/_/g, ' ');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function webrtc(ms = 4000) {
+    return new Promise((resolve) => {
+      const RTC = window.RTCPeerConnection;
+      if (!RTC) return resolve({ supported: false, ips: [] });
+      let pc; try { pc = new RTC({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); } catch (e) { return resolve({ supported: false, ips: [] }); }
+      const ips = new Set(); let done = false;
+      const fin = () => { if (done) return; done = true; clearTimeout(tm); try { pc.close(); } catch (e) {} resolve({ supported: true, ips: [...ips] }); };
+      const tm = setTimeout(fin, ms);
+      pc.onicecandidate = (e) => { if (!e.candidate) return fin(); const a = e.candidate.address || e.candidate.candidate.split(' ')[4]; if (a && isPublic(a)) ips.add(a); };
+      pc.createDataChannel('x');
+      pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(fin);
+    });
+  }
+
+  const CHECKS = [
+    { id: 'dns', pts: 12, name: 'DNS 没有泄露' },
+    { id: 'webrtc', pts: 12, name: 'WebRTC 没有泄露真实 IP' },
+    { id: 'ipv6', pts: 6, name: 'IPv6 没有绕过代理' },
+    { id: 'same', pts: 14, name: 'ChatGPT、Claude 看到同一个出口' },
+    { id: 'resi', pts: 14, name: '出口是家庭宽带' },
+    { id: 'clean', pts: 8, name: 'IP 没有被标记为代理' },
+    { id: 'tz', pts: 14, name: '时区和 IP 所在地一致' },
+    { id: 'lang', pts: 12, name: '首选语言和 IP 所在地一致' },
+    { id: 'langlist', pts: 4, name: '浏览器语言列表里没有中文' },
+    { id: 'geo', pts: 4, name: '没有允许网页读取定位' },
+  ];
+  const R = {};
+  function render() {
+    const list = $('list'); list.innerHTML = '';
+    let got = 0, total = 0, done = 0;
+    for (const c of CHECKS) {
+      const r = R[c.id];
+      const cls = !r ? '' : r.state;
+      if (r) done++;
+      if (r && r.state !== 'na') { total += c.pts; got += r.score; }
+      const sym = !r ? '…' : r.state === 'ok' ? '✓' : r.state === 'bad' ? '✗' : r.state === 'part' ? '!' : '–';
+      const el = document.createElement('div');
+      el.className = 'item ' + cls + (r && r.state === 'bad' && !el.dataset.closed ? ' open' : '');
+      el.innerHTML = `<button type="button" aria-expanded="false"><span class="dot">${sym}</span><span class="t"><b>${esc(c.name)}</b><small>${esc(r ? r.detail : '检测中…')}</small></span><span class="pts">${r && r.state !== 'na' ? (r.score + ' / ' + c.pts) : c.pts + ' 分'}</span><span class="chev">›</span></button>` +
+        `<div class="fix">${r && r.why ? '<p>' + r.why + '</p>' : ''}${r && r.how ? '<div class="how">' + r.how + '</div>' : ''}</div>`;
+      el.querySelector('button').onclick = () => el.classList.toggle('open');
+      list.appendChild(el);
+    }
+    const s = total ? Math.round(got / total * 100) : 0;
+    $('score').textContent = total ? s : '—';
+    $('scoreSub').textContent = done < CHECKS.length ? `检测中 ${done}/${CHECKS.length}` : s >= 90 ? '很像本地用户' : s >= 70 ? '还有几项要改' : '容易被识别';
+    const arc = $('arc'); const L = 2 * Math.PI * 52;
+    arc.setAttribute('stroke-dasharray', `${(done ? s : 0) / 100 * L} ${L}`);
+    arc.setAttribute('stroke', s >= 90 ? '#16a34a' : s >= 70 ? '#d97706' : '#dc2626');
+  }
+  const set = (id, state, score, detail, why, how) => { R[id] = { state, score, detail, why, how }; render(); };
+  const GM = '用 <b>GeoMatch 插件</b> 点「匹配 IP 所在地」，或看下面的<a href="#fix">一键修改</a>。';
+
+  function seenRow(who, ip, where) { const tr = document.createElement('tr'); tr.innerHTML = `<td>${esc(who)}</td><td>${esc(ip || '没连上')}</td><td>${esc(where || '')}</td>`; $('seen').appendChild(tr); }
+
+  async function run() {
+    for (const k in R) delete R[k];
+    $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz'].forEach((k) => ($(k).textContent = '…'));
+    $('rerun').disabled = true;
+    render();
+
+    const [mine, gpt, cla, site, cn, shodanP] = await Promise.all([
+      json('https://api.ipapi.is/').catch(() => null),
+      text('https://chatgpt.com/cdn-cgi/trace').then(trace).catch(() => null),
+      text('https://claude.ai/cdn-cgi/trace').then(trace).catch(() => null),
+      Promise.resolve(null),
+      text('https://my.ip.cn/', 6000).catch(() => null),
+      Promise.resolve(null),
+    ]);
+    void shodanP;
+    const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
+    const cc = (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
+    const ipTz = (mine && mine.timezone) || (site && site.timezone) || COUNTRY_TZ[cc] || '';
+    const asnTxt = mine ? String(mine.asn || '') : '';
+    const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
+    const place = [region(cc), mine && mine.region, mine && mine.city].filter(Boolean).join(' · ');
+    $('xIp').textContent = ip || '查不到';
+    $('xLoc').textContent = place || '—';
+    $('xOrg').textContent = [org, asnTxt.match(/^AS\d+/) ? asnTxt.match(/^AS\d+/)[0] : ''].filter(Boolean).join(' · ') || '—';
+    $('xTz').textContent = ipTz || '—';
+
+    // 各网站看到的
+    seenRow('ChatGPT', gpt && gpt.ip, gpt ? region(gpt.loc) : '');
+    seenRow('Claude', cla && cla.ip, cla ? region(cla.loc) : '');
+    let cnIp = '', cnWhere = '';
+    if (cn) { const m = cn.match(/ip[：:]\s*([0-9a-f.:]+)/i); cnIp = m ? m[1] : ''; const w = cn.match(/归属地[：:]\s*([^\n]+)/); cnWhere = w ? w[1].trim() : ''; }
+    seenRow('国内网站', cnIp, cnWhere);
+
+    // 目标环境
+    const tLang = COUNTRY_LANG[cc] || 'en-US';
+    $('tTz').textContent = ipTz ? `时区 ${ipTz}` : '时区 —';
+    $('tLang').textContent = `语言 ${langName(tLang)}（${tLang}）`;
+    document.querySelectorAll('.tCity').forEach((e) => (e.textContent = ipTz ? cityOf(ipTz) + '（' + ipTz + '）' : '—'));
+    document.querySelectorAll('.tLangName').forEach((e) => (e.textContent = langName(tLang)));
+    document.querySelectorAll('.tRegion').forEach((e) => (e.textContent = region(cc) || '—'));
+
+    // 4. 出口一致
+    {
+      const seen = [mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean);
+      const uniq = [...new Set(seen)];
+      const blocked = ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'];
+      if (!seen.length) set('same', 'bad', 0, '一个都没连上', 'ChatGPT、Claude 都没回应，可能没开代理或网络不通。', '确认代理已连接，再点「重新检测」。');
+      else if (uniq.length === 1 && !blocked.includes(cc)) set('same', 'ok', 14, `都是 ${uniq[0]}`);
+      else if (uniq.length === 1) set('same', 'bad', 6, `都是 ${uniq[0]}，但在${region(cc)}，ChatGPT、Claude 不提供服务`, 'ChatGPT 和 Claude 不对中国大陆、香港等地区开放。', '换一条美国、日本、新加坡等地区的线路。');
+      else set('same', 'bad', 0, `看到 ${uniq.length} 个不同出口：${uniq.join('、')}`, '不同网站走了不同的线路，网站可能看到你一会儿在这、一会儿在那。', '在代理软件里让这些网站走同一条线路（同一个固定 IP），不要用负载均衡或自动切换。');
+    }
+
+    // 5. 家宽
+    {
+      const s = (org + ' ' + asnTxt);
+      if (!mine) set('resi', 'na', 0, '查不到运营商');
+      else if (DC.test(s) && !ISP.test(s)) set('resi', 'bad', 0, `机房 IP：${org || asnTxt}`, '这个出口属于云服务器 / 机房，很多网站（ChatGPT、银行、电商）会对机房 IP 更严格。', '换成家庭宽带的固定 IP（住宅 IP）。');
+      else if (ISP.test(s)) set('resi', 'ok', 14, `家庭宽带：${org || asnTxt}`);
+      else set('resi', 'part', 7, `看不出类型：${org || asnTxt}`, '运营商名字不在常见家宽列表里，可能是小运营商，也可能是机房。', '如果是买的「住宅 IP」，一般没问题；不确定可以问线路商。');
+    }
+
+    // 7. 时区
+    {
+      const mineTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const tzs = [mine && mine.timezone, site && site.timezone, COUNTRY_TZ[cc]].filter(Boolean);
+      if (!tzs.length) set('tz', 'na', 0, `你的时区 ${mineTz}，IP 时区查不到`);
+      else if (tzs.includes(mineTz)) set('tz', 'ok', 14, `${mineTz}，和 IP 一致`);
+      else if (tzs.some((z) => offsetOf(z) === offsetOf(mineTz))) set('tz', 'ok', 14, `${mineTz}，和 IP 所在地（${tzs[0]}）是同一时差`);
+      else if (cc !== 'CN' && /Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Macau|Taipei/.test(mineTz) && !['HK', 'MO', 'TW'].includes(cc))
+        set('tz', 'bad', 0, `${mineTz}（中国时区），IP 在${region(cc)}（${tzs[0]}）`, '网页一读时区就知道你人在中国，是最常见的露馅点。', `改成 <b>${esc(tzs[0])}</b>。${GM}`);
+      else set('tz', 'bad', 0, `${mineTz}，IP 所在地是 ${tzs[0]}`, '时区和 IP 所在地对不上。', `改成 <b>${esc(tzs[0])}</b>。${GM}`);
+    }
+
+    // 8 / 9. 语言
+    {
+      const l = navigator.language || '';
+      const ls = navigator.languages || [l];
+      const want = tLang.split('-')[0];
+      const zhOk = ['CN', 'HK', 'MO', 'TW'].includes(cc) || (cc === 'SG' && false);
+      if (!cc) set('lang', 'na', 0, `首选语言 ${l}，IP 国家查不到`);
+      else if (l.split('-')[0] === want && (want !== 'zh' || l === tLang || cc === 'CN')) set('lang', 'ok', 12, `${langName(l)}（${l}）`);
+      else set('lang', 'bad', 0, `${langName(l)}（${l}），${region(cc)}一般用${langName(tLang)}`, '网页能读到浏览器的首选语言，中文 + 美国 IP 很显眼。', `把首选语言改成 <b>${esc(langName(tLang))}（${esc(tLang)}）</b>。${GM}`);
+      const hasZh = ls.some((x) => /^zh/i.test(x));
+      if (zhOk || !hasZh) set('langlist', 'ok', 4, ls.join(', '));
+      else set('langlist', 'bad', 0, `列表里有中文：${ls.join(', ')}`, '就算首选语言是英语，语言列表里带中文也会被网站看到（请求头 Accept-Language）。', `浏览器设置 → 语言，删掉中文。${GM}`);
+    }
+
+    // 10. 定位
+    try {
+      const p = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null;
+      if (!p) set('geo', 'ok', 4, '浏览器不支持读取');
+      else if (p.state === 'granted') set('geo', 'bad', 0, '已允许网页读取定位', '允许定位后，网页能拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或在浏览器设置里关闭网站定位。');
+      else set('geo', 'ok', 4, p.state === 'denied' ? '已禁止' : '没有允许（会先问你）');
+    } catch (e) { set('geo', 'ok', 4, '读不到定位权限'); }
+
+    // 6. 代理标记、1. DNS、2. WebRTC、3. IPv6 并行
+    await Promise.all([
+      (async () => {
+        if (!ip) return set('clean', 'na', 0, '没有出口 IP');
+        try {
+          const r = await timed('https://internetdb.shodan.io/' + encodeURIComponent(ip), 7000);
+          if (r.status === 404) return set('clean', 'ok', 8, '没有记录');
+          const j = await r.json();
+          const tags = (j.tags || []).filter((t) => /vpn|proxy|tor|compromised|malware|scanner/i.test(t));
+          if (!tags.length) set('clean', 'ok', 8, '没有可疑标记');
+          else set('clean', 'bad', 0, `被标记：${tags.join('、')}`, '公开的扫描数据库发现这个 IP 上开着代理端口，部分风控会据此判断你在用代理。', '这是线路服务商那边的设置（代理端口对外开放）。固定 IP 可以请线路商只允许你的中转服务器连接，或换一个没被标记的 IP。');
+        } catch (e) { set('clean', 'na', 0, '查询失败'); }
+      })(),
+      (async () => {
+        try {
+          const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+          const j = await json(`https://${id}.edns.ip-api.com/json`, 8000).catch(() => json('https://edns.ip-api.com/json', 8000));
+          const d = j && j.dns;
+          if (!d || !d.ip) return set('dns', 'na', 0, '查不到 DNS 服务器');
+          const china = /\bChina\b/i.test(d.geo || '') && !/Hong Kong|Taiwan|Macao|Macau/i.test(d.geo || '');
+          if (china) set('dns', 'bad', 0, `DNS 服务器在中国：${d.ip}（${d.geo}）`, '你访问哪些网站，国内运营商的 DNS 都看得到；而且国外网站会发现你的 DNS 在中国。', '在代理软件里打开「远程 DNS / fake-ip」，或在浏览器里打开「安全 DNS」并选 Cloudflare、Google。');
+          else set('dns', 'ok', 12, `${d.ip}（${d.geo}）`);
+        } catch (e) { set('dns', 'na', 0, '查询失败'); }
+      })(),
+      (async () => {
+        const r = await webrtc();
+        const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
+        if (!r.supported) return set('webrtc', 'ok', 12, 'WebRTC 已关闭');
+        const leak = r.ips.filter((x) => !exits.has(x));
+        if (!r.ips.length) set('webrtc', 'ok', 12, '读不到公网地址（已防护）');
+        else if (!leak.length) set('webrtc', 'ok', 12, `读到的是出口 ${r.ips.join('、')}`);
+        else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。`);
+      })(),
+      (async () => {
+        try {
+          const j = await json('https://api6.ipify.org?format=json', 5000);
+          const v6 = j && j.ip && j.ip.includes(':') ? j.ip : '';
+          if (!v6) return set('ipv6', 'ok', 6, '没有 IPv6 通道');
+          const info = await json('https://api.ipapi.is/?q=' + encodeURIComponent(v6)).catch(() => null);
+          const c = info && info.country;
+          if (c && /China/i.test(c)) set('ipv6', 'bad', 0, `IPv6 直连了：${v6}（${c}）`, '支持 IPv6 的网站会绕过代理，直接看到你的国内 IPv6 地址。', '在电脑网络设置里关闭 IPv6（Mac：系统设置 → 网络 → 详细信息 → TCP/IP → 配置 IPv6 选「仅本地链接」；Windows：网络适配器属性里取消勾选 IPv6），或在代理软件里开启 IPv6 接管。');
+          else set('ipv6', 'ok', 6, `IPv6 也走代理：${v6}`);
+        } catch (e) { set('ipv6', 'ok', 6, '没有 IPv6 通道'); }
+      })(),
+    ]);
+    $('rerun').disabled = false;
+  }
+
+  // 一键修改的分页
+  const tabs = $('tabs');
+  function show(p) { tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.p === p)); document.querySelectorAll('.pane').forEach((x) => x.classList.toggle('on', x.id === 'p-' + p)); }
+  tabs.onclick = (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.p); };
+  const ua = navigator.userAgent;
+  show(/iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'ext');
+
+  $('rerun').onclick = run;
+  render();
+  run();
+})();
+</script>
+</body>
+</html>
