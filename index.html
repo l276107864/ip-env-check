@@ -399,9 +399,10 @@
   function renderSeen(exits) {
     const main = [...exits][0];
     const tb = $('seen'); tb.innerHTML = '';
+    const cnAllBlocked = ROWS.some((r) => !r.cn && r.ip) && ROWS.filter((r) => r.cn && !r.ip).length >= 3;
     for (const r of ROWS) {
       let ipCell, note = '';
-      if (!r.ip) ipCell = r.cn && gmBlocking() ? '<span class="bl">已被 GeoMatch 拦截</span><span class="note">防止外国网页查到你的国内 IP</span>' : '<span class="muted">没连上</span>';
+      if (!r.ip) ipCell = r.cn && gmBlocking() ? '<span class="bl">已被 GeoMatch 拦截</span><span class="note">防止外国网页查到你的国内 IP</span>' : r.cn && cnAllBlocked ? '<span class="bl">被拦截</span><span class="note">国内查 IP 接口都连不上，外国网页也查不到你的国内 IP</span>' : '<span class="muted">没连上</span>';
       else if (r.cn && !exits.has(r.ip) && inCN(r.where)) { ipCell = `<span class="lk">${esc(r.ip)}</span>`; note = '国内真实 IP，可被外国网页偷查'; }
       else if (!r.cn && main && r.ip !== main) { ipCell = `<span class="diff">${esc(r.ip)}</span>`; note = '和主出口不同'; }
       else ipCell = esc(r.ip);
