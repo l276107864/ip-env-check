@@ -454,15 +454,16 @@
   }
 
   // AI 服务
-  const AI_NO = { ChatGPT: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Claude: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Grok: ['CN', 'HK', 'MO', 'KP', 'IR', 'SY', 'CU'], Perplexity: ['CN', 'KP', 'IR', 'SY', 'CU'] };
+  const AI_NO = { ChatGPT: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Claude: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Gemini: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Grok: ['CN', 'HK', 'MO', 'KP', 'IR', 'SY', 'CU'] };
   function renderAi(tr) {
     $('ai').innerHTML = Object.keys(AI_NO).map((k) => {
       const t = tr[k];
       let ms;
+      if (t === 'wait') return `<div class="ping"><b>${esc(k)}</b><span class="ms">…</span><span class="sm">检测中</span></div>`;
       if (!t) ms = '<span class="ms r">连不上</span>';
       else if (AI_NO[k].includes(t.loc)) ms = `<span class="ms r">${esc(region(t.loc))}不支持</span>`;
       else ms = '<span class="ms g">能用</span>';
-      return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? '它看到你在' + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
+      return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? (t.byExit ? '连得上，你的出口在' : '它看到你在') + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
     }).join('');
   }
 
@@ -535,7 +536,10 @@
     const allExits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip, ...fTr.map((t) => t && t.ip)].filter(Boolean));
     renderSeen(new Set([ip, ...allExits].filter(Boolean)));
     const fBy = Object.fromEntries(FOREIGN.map(([n], i) => [n, fTr[i]]));
-    renderAi({ ChatGPT: gpt, Claude: cla, Grok: fBy.Grok, Perplexity: fBy.Perplexity });
+    const aiTr = { ChatGPT: gpt, Claude: cla, Gemini: 'wait', Grok: fBy.Grok };
+    renderAi(aiTr);
+    // Gemini 没有公开的「查看你在哪」接口：能连上 gemini.google.com 就按出口所在国家判断
+    ping1('https://gemini.google.com/favicon.ico').then((x) => { aiTr.Gemini = typeof x === 'number' && ip ? { ip, loc: cc, byExit: 1 } : null; renderAi(aiTr); });
 
     // 目标环境
     const tLang = COUNTRY_LANG[cc] || 'en-US';
