@@ -101,7 +101,9 @@
         <div><span>所在地</span><b id="xLoc">—</b></div>
         <div><span>运营商</span><b id="xOrg">—</b></div>
         <div><span>IP 时区</span><b id="xTz">—</b></div>
+        <div><span>IP 类型（推断）</span><b id="xType">—</b></div>
       </div>
+      <p class="muted" id="xWhy" style="margin:8px 2px 0"></p>
       <div class="actions">
         <button class="btn" id="rerun" type="button">重新检测</button>
         <a class="btn ghost" href="#fix">一键修改</a>
@@ -236,6 +238,7 @@
   ];
   const R = {};
   let ipGeo = null;
+  let shodanTags = [];
   function km(a, b) { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(h))); }
   function geoTest() {
     if (!navigator.geolocation) return set('geo', 'ok', 4, '浏览器没有定位功能');
@@ -281,7 +284,8 @@
 
   async function run() {
     for (const k in R) delete R[k];
-    $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz'].forEach((k) => ($(k).textContent = '…'));
+    shodanTags = [];
+    $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz', 'xType'].forEach((k) => ($(k).textContent = '…'));
     $('rerun').disabled = true;
     render();
 
@@ -387,6 +391,7 @@
           if (r.status === 404) return set('clean', 'ok', 8, '没有记录');
           const j = await r.json();
           const tags = (j.tags || []).filter((t) => /vpn|proxy|tor|compromised|malware|scanner/i.test(t));
+          shodanTags = j.tags || [];
           if (!tags.length) set('clean', 'ok', 8, '没有可疑标记');
           else set('clean', 'bad', 0, `被标记：${tags.join('、')}`, '公开的扫描数据库发现这个 IP 上开着代理端口，部分风控会据此判断你在用代理。', '这是线路服务商那边的设置（代理端口对外开放）。固定 IP 可以请线路商只允许你的中转服务器连接，或换一个没被标记的 IP。');
         } catch (e) { set('clean', 'na', 0, '查询失败'); }
@@ -423,6 +428,34 @@
         } catch (e) { set('ipv6', 'ok', 6, '没有 IPv6 通道'); }
       })(),
     ]);
+    // IP 类型推断：机场（多人共用、会变）还是固定 IP
+    {
+      const s2 = org + ' ' + asnTxt;
+      const dc = DC.test(s2) && !ISP.test(s2);
+      const resi = ISP.test(s2);
+      const vpnTag = shodanTags.some((t) => /vpn/i.test(t));
+      const exitsNow = [...new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean))];
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem('ipHist') || '[]').filter((x) => Date.now() - x.t < 3 * 864e5); } catch (e) {}
+      if (ip) { hist.push({ ip, t: Date.now() }); hist = hist.slice(-30); try { localStorage.setItem('ipHist', JSON.stringify(hist)); } catch (e) {} }
+      const seenIps = [...new Set(hist.map((x) => x.ip))];
+      const why = [];
+      let score = 0; // 正数偏机场，负数偏固定
+      if (dc) { score += 2; why.push('出口是机房 / 云服务器的网络'); }
+      if (resi) { score -= 2; why.push('出口是家庭宽带运营商'); }
+      if (vpnTag) { score += 2; why.push('公开数据库把它标成 VPN'); }
+      if (exitsNow.length > 1) { score += 2; why.push('这次检测里不同网站看到了 ' + exitsNow.length + ' 个出口（线路在轮换）'); }
+      if (seenIps.length > 1) { score += seenIps.length >= 3 ? 2 : 1; why.push('最近 3 天在这台设备上测到过 ' + seenIps.length + ' 个不同出口'); }
+      else if (hist.length >= 3) { score -= 1; why.push('最近几次检测出口都没变'); }
+      let label;
+      if (!ip) label = '—';
+      else if (score >= 3) label = '很可能是机场 IP（多人共用）';
+      else if (score >= 1) label = '偏向机场 / 机房 IP';
+      else if (score <= -2) label = '像固定的家宽 IP';
+      else label = '看不出来';
+      $('xType').textContent = label;
+      $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，机场 IP 经常变。') : '';
+    }
     $('rerun').disabled = false;
   }
 
