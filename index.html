@@ -116,6 +116,8 @@
     .item .chev { display: none; }
     .fix { padding-left: 16px; }
   }
+  .fixbox[hidden] { display: none; }
+  section[hidden], .card[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -731,6 +733,12 @@
       else label = '看不出来';
       $('xType').textContent = label;
       $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，VPN 共享出口经常变。') : '';
+    }
+    // 时区、语言都已经和 IP 所在地一致：不用再显示「怎么改」
+    {
+      const okEnv = ['tz', 'lang', 'langlist'].every((k) => R[k] && R[k].state === 'ok');
+      $('fix').hidden = okEnv;
+      const fb = document.querySelector('.fixbox'); if (fb) fb.hidden = okEnv;
     }
     $('rerun').disabled = false;
   }
