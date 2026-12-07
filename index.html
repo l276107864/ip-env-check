@@ -70,6 +70,26 @@
   .seen td, .seen th { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
   .seen th { background: var(--soft); font-size: 13px; color: var(--mute); font-weight: 600; border-top: 0; }
 
+  .seen td.tag span { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 6px; font-size: 12px; background: #e8f0ff; color: var(--brand); }
+  .seen td.tag span.cn { background: #fff1f2; color: #be123c; }
+  .seen .note { font-size: 12px; color: var(--mute); display: block; }
+  .seen .bl { color: var(--good); font-weight: 600; }
+  .seen .lk { color: var(--bad); font-weight: 700; }
+  .seen .diff { color: var(--warn); font-weight: 700; }
+  .exits { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+  .exits div { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--soft); }
+  .exits div.cnr { border-color: #fecaca; background: #fef2f2; }
+  .exits b { font-variant-numeric: tabular-nums; }
+  .exits small { display: block; color: var(--mute); font-size: 12px; }
+  .pings { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .ping { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; }
+  .ping b { font-size: 15px; }
+  .ping b em { font-style: normal; font-size: 11px; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #fff1f2; color: #be123c; vertical-align: 1px; }
+  .ping .ms { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; color: var(--mute); }
+  .ping .ms.g { color: var(--good); } .ping .ms.y { color: var(--warn); } .ping .ms.r { color: var(--bad); } .ping .ms.bl { color: var(--brand); font-size: 13px; }
+  .ping .sm { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; color: var(--mute); font-size: 12px; }
+  .ping .sm i { width: 8px; height: 8px; border-radius: 50%; background: #e2e8f0; }
+  .ping .sm i.g { background: var(--good); } .ping .sm i.y { background: var(--warn); } .ping .sm i.r { background: var(--bad); }
   .fixbox { border: 1px solid #bfd3ff; background: linear-gradient(180deg, #f3f7ff, #fff); border-radius: 18px; padding: 18px; }
   .fixbox h3 { margin: 0 0 4px; font-size: 18px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
@@ -129,12 +149,21 @@
   <h2>逐项结果 <span class="muted">点一项看说明和改法</span></h2>
   <div class="list" id="list"></div>
 
-  <h2>各网站看到的你</h2>
+  <h2>分流测试：各网站看到的你</h2>
+  <p class="muted" style="margin-top:-4px">国外网站应该都看到同一个出口 IP；国内网站要么看到同一个出口，要么被插件拦住。国内网站看到的如果是你的国内宽带 IP，任何外国网页都能用同样办法拿到它。</p>
+  <div class="exits" id="exits"></div>
   <table class="seen">
-    <thead><tr><th>谁看到的</th><th>IP</th><th>地区</th></tr></thead>
+    <thead><tr><th>网站</th><th>看到的 IP</th><th>地区</th></tr></thead>
     <tbody id="seen"></tbody>
   </table>
-  <p class="muted">ChatGPT、Claude 的结果由它们自己的服务器报告；国内网站的结果由 ip.cn 报告。分流正常时，国内网站看到的应该是你的国内 IP。</p>
+
+  <h2>连通性 <span class="muted">从你的浏览器直接连，每个测 3 次</span></h2>
+  <div class="pings" id="pings"></div>
+  <p class="muted">国内网站延迟和国外差不多，说明国内流量也绕了代理（慢，但不会泄露国内 IP）；国内网站特别快，说明在直连。</p>
+
+  <h2>AI 服务能不能用</h2>
+  <div class="pings" id="ai"></div>
+  <p class="muted">按这些服务自己的服务器看到的你所在国家判断。</p>
 
   <h2 id="fix">一键修改</h2>
   <div class="fixbox">
@@ -360,17 +389,90 @@
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-fix]'); if (b) { e.preventDefault(); e.stopPropagation(); doFix(b); } }, true);
 
-  function seenRow(who, ip, where) { const tr = document.createElement('tr'); tr.innerHTML = `<td>${esc(who)}</td><td>${esc(ip || '没连上')}</td><td>${esc(where || '')}</td>`; $('seen').appendChild(tr); }
+  // 分流测试：各网站看到的 IP
+  const FOREIGN = [['OpenAI', 'https://openai.com/cdn-cgi/trace'], ['Anthropic', 'https://anthropic.com/cdn-cgi/trace'], ['X（推特）', 'https://x.com/cdn-cgi/trace'], ['Discord', 'https://gateway.discord.gg/cdn-cgi/trace'], ['Perplexity', 'https://www.perplexity.ai/cdn-cgi/trace'], ['Grok', 'https://grok.com/cdn-cgi/trace'], ['Cloudflare', 'https://1.1.1.1/cdn-cgi/trace']];
+  const DOMESTIC_TRACE = [['高通中国', 'https://www.qualcomm.cn/cdn-cgi/trace'], ['Cloudflare 中国', 'https://www.cloudflare-cn.com/cdn-cgi/trace']];
+  let ROWS = [];
+  const seenRow = (who, ip, where, cn) => ROWS.push({ who, ip: ip || '', where: where || '', cn: !!cn });
+  const inCN = (w) => /中国/.test(w || '') && !/香港|台湾|澳门/.test(w || '');
+  const gmBlocking = () => !!(gmExt && gmExt.paid && gmExt.cnBlock !== false);
+  function renderSeen(exits) {
+    const main = [...exits][0];
+    const tb = $('seen'); tb.innerHTML = '';
+    for (const r of ROWS) {
+      let ipCell, note = '';
+      if (!r.ip) ipCell = r.cn && gmBlocking() ? '<span class="bl">已被 GeoMatch 拦截</span><span class="note">防止外国网页查到你的国内 IP</span>' : '<span class="muted">没连上</span>';
+      else if (r.cn && !exits.has(r.ip) && inCN(r.where)) { ipCell = `<span class="lk">${esc(r.ip)}</span>`; note = '国内真实 IP，可被外国网页偷查'; }
+      else if (!r.cn && main && r.ip !== main) { ipCell = `<span class="diff">${esc(r.ip)}</span>`; note = '和主出口不同'; }
+      else ipCell = esc(r.ip);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="tag">${esc(r.who)}<span class="${r.cn ? 'cn' : ''}">${r.cn ? '国内' : '国外'}</span></td><td>${ipCell}${note ? '<span class="note">' + note + '</span>' : ''}</td><td>${esc(r.where)}</td>`;
+      tb.appendChild(tr);
+    }
+    // 出口汇总
+    const by = new Map();
+    for (const r of ROWS) if (r.ip) { const x = by.get(r.ip) || { n: 0, where: r.where, cn: r.cn && !exits.has(r.ip) && inCN(r.where) }; x.n++; if (!x.where) x.where = r.where; by.set(r.ip, x); }
+    $('exits').innerHTML = by.size ? [...by].map(([k, v]) => `<div class="${v.cn ? 'cnr' : ''}"><b>${esc(k)}</b><small>${esc(v.where || '')}${v.where ? ' · ' : ''}${v.n} 个网站看到${v.cn ? ' · 国内真实 IP' : ''}</small></div>`).join('') : '';
+  }
+
+  // 连通性
+  const PINGS = [
+    { n: '字节跳动', cn: 1, u: 'https://perfops.byte-test.com/500b-bench.jpg' },
+    { n: '淘宝', cn: 1, u: 'https://www.taobao.com/favicon.ico' },
+    { n: '微信', cn: 1, u: 'https://res.wx.qq.com/a/wx_fed/assets/res/NTI4MWU5.ico' },
+    { n: '百度', cn: 1, u: 'https://www.baidu.com/favicon.ico' },
+    { n: 'GitHub', u: 'https://github.com/favicon.ico' },
+    { n: 'Google', u: 'https://www.google.com/generate_204' },
+    { n: 'YouTube', u: 'https://www.youtube.com/generate_204' },
+    { n: 'Cloudflare', u: 'https://1.1.1.1/cdn-cgi/trace' },
+  ];
+  const lvl = (ms) => (ms == null ? '' : ms < 150 ? 'g' : ms < 400 ? 'y' : 'r');
+  async function ping1(u) {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 5000); const t = performance.now();
+    try { await fetch(u + (u.includes('?') ? '&' : '?') + '_=' + Math.random().toString(36).slice(2), { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }); return Math.round(performance.now() - t); }
+    catch (e) { return c.signal.aborted ? 'timeout' : 'err'; } finally { clearTimeout(tm); }
+  }
+  function pingCard(p) {
+    const ok = p.s.filter((x) => typeof x === 'number');
+    const best = ok.length ? Math.min(...ok) : null;
+    let ms;
+    if (best != null) ms = `<span class="ms ${lvl(best)}">${best}ms</span>`;
+    else if (!p.s.length) ms = '<span class="ms">…</span>';
+    else if (p.cn && gmBlocking() && p.s.every((x) => x === 'err')) ms = '<span class="ms bl">已被 GeoMatch 拦截</span>';
+    else ms = `<span class="ms r">${p.s.includes('timeout') ? '超时' : '连不上'}</span>`;
+    const dots = [0, 1, 2].map((i) => { const x = p.s[i]; return `<i class="${x == null ? '' : typeof x === 'number' ? lvl(x) : 'r'}"></i>`; }).join('');
+    return `<div class="ping"><b>${esc(p.n)}${p.cn ? '<em>国内</em>' : ''}</b>${ms}<span class="sm">${dots}</span></div>`;
+  }
+  async function runPings() {
+    const st = PINGS.map((p) => ({ ...p, s: [] }));
+    const draw = () => ($('pings').innerHTML = st.map(pingCard).join(''));
+    draw();
+    await Promise.all(st.map(async (p) => { for (let i = 0; i < 3; i++) { p.s.push(await ping1(p.u)); draw(); if (p.s[i] === 'timeout') break; } }));
+  }
+
+  // AI 服务
+  const AI_NO = { ChatGPT: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Claude: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Grok: ['CN', 'HK', 'MO', 'KP', 'IR', 'SY', 'CU'], Perplexity: ['CN', 'KP', 'IR', 'SY', 'CU'] };
+  function renderAi(tr) {
+    $('ai').innerHTML = Object.keys(AI_NO).map((k) => {
+      const t = tr[k];
+      let ms;
+      if (!t) ms = '<span class="ms r">连不上</span>';
+      else if (AI_NO[k].includes(t.loc)) ms = `<span class="ms r">${esc(region(t.loc))}不支持</span>`;
+      else ms = '<span class="ms g">能用</span>';
+      return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? '它看到你在' + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
+    }).join('');
+  }
 
   async function run() {
     await Promise.race([gmGot, new Promise((r) => setTimeout(r, 700))]);
     for (const k in R) delete R[k];
     shodanTags = []; LEAK.webrtc = []; LEAK.v6 = null; LEAK.dns = null; $('real').hidden = true;
-    $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz', 'xType'].forEach((k) => ($(k).textContent = '…'));
+    $('seen').innerHTML = ''; $('exits').innerHTML = ''; $('ai').innerHTML = ''; ROWS = [];
+    runPings(); ['xIp', 'xLoc', 'xOrg', 'xTz', 'xType'].forEach((k) => ($(k).textContent = '…'));
     $('rerun').disabled = true;
     render();
 
-    const [mine, gpt, cla, site, cn, cnMore] = await Promise.all([
+    const [mine, gpt, cla, site, cn, cnMore, fTr] = await Promise.all([
       json('https://api.ipapi.is/').then((j) => (j && j.ip ? j : Promise.reject())).catch(() => json('https://ipinfo.io/json').then((j) => {
         const ll = String(j.loc || '').split(',').map(Number);
         return { ip: j.ip, timezone: j.timezone, city: j.city, region: j.region, company: String(j.org || '').replace(/^AS\d+\s*/, ''), asn: String(j.org || ''), lat: ll[0], lon: ll[1] };
@@ -382,7 +484,10 @@
       Promise.all([
         jsonp('https://r.inews.qq.com/api/ip2city?otype=jsonp&callback=CB'),
         scriptVar('https://vv.video.qq.com/checktime?otype=json', 'QZOutputJson'),
+        json('https://myip.ipip.net/json', 6000).catch(() => null),
+        ...DOMESTIC_TRACE.map(([, u]) => text(u, 6000).then(trace).catch(() => null)),
       ]),
+      Promise.all(FOREIGN.map(([, u]) => text(u, 6000).then(trace).catch(() => null))),
     ]);
     const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
     // 国家、时区都取「看到这个出口 IP」的那几家，避免不同出口、不同 IP 库拼在一起
@@ -412,12 +517,22 @@
     seenRow('Claude', cla && cla.ip, cla ? region(cla.loc) : '');
     let cnIp = '', cnWhere = '';
     if (cn) { const m = cn.match(/ip[：:]\s*([0-9a-f.:]+)/i); cnIp = m ? m[1] : ''; const w = cn.match(/归属地[：:]\s*([^\n]+)/); cnWhere = w ? w[1].trim() : ''; }
-    seenRow('国内网站（ip.cn）', cnIp, cnWhere);
+    for (let i = 0; i < FOREIGN.length; i++) { const t = fTr[i]; seenRow(FOREIGN[i][0], t && t.ip, t ? region(t.loc) : ''); }
+    seenRow('ip.cn', cnIp, cnWhere, 1);
     const qq1 = cnMore[0] && cnMore[0].ip ? cnMore[0] : null;
     const qq2 = cnMore[1] && cnMore[1].ip ? cnMore[1] : null;
     const qqIp = (qq1 && qq1.ip) || (qq2 && qq2.ip) || '';
     const qqWhere = qq1 ? [qq1.country, qq1.province, qq1.city, qq1.isp].filter(Boolean).join(' ') : '';
-    seenRow('国内网站（腾讯）', qqIp, qqWhere);
+    seenRow('腾讯', qqIp, qqWhere, 1);
+    const ipip = cnMore[2] && cnMore[2].data && cnMore[2].data.ip ? cnMore[2].data : null;
+    const ipipWhere = ipip && Array.isArray(ipip.location) ? ipip.location.filter(Boolean).join(' ') : '';
+    seenRow('IPIP', ipip && ipip.ip, ipipWhere, 1);
+    const dTr = DOMESTIC_TRACE.map((d, i) => cnMore[3 + i]);
+    DOMESTIC_TRACE.forEach(([n], i) => seenRow(n, dTr[i] && dTr[i].ip, dTr[i] ? region(dTr[i].loc) : '', 1));
+    const allExits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip, ...fTr.map((t) => t && t.ip)].filter(Boolean));
+    renderSeen(new Set([ip, ...allExits].filter(Boolean)));
+    const fBy = Object.fromEntries(FOREIGN.map(([n], i) => [n, fTr[i]]));
+    renderAi({ ChatGPT: gpt, Claude: cla, Grok: fBy.Grok, Perplexity: fBy.Perplexity });
 
     // 目标环境
     const tLang = COUNTRY_LANG[cc] || 'en-US';
@@ -549,12 +664,15 @@
     ]);
     // 真实 IP：网页能不能拿到你在国内的真实地址
     {
-      const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
+      const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip, ...fTr.map((t) => t && t.ip)].filter(Boolean));
       const found = [];
       const look = async (x) => { try { const j = await json('https://api.ipapi.is/?q=' + encodeURIComponent(x), 6000); return [j.country, j.region, j.city, j.company || String(j.asn || '').replace(/^AS\d+\s*/, '')].filter(Boolean).join(' · '); } catch (e) { return ''; } };
       const SPLIT = '分流泄露：国内网站走直连，看到的是你的国内宽带 IP。任何网页都能偷偷加载一个国内网站的「查 IP」接口，用同样办法拿到它。';
-      if (cnIp && !exits.has(cnIp)) found.push({ ip: cnIp, where: cnWhere, how: SPLIT + '（ip.cn）' });
-      if (qqIp && !exits.has(qqIp) && qqIp !== cnIp) found.push({ ip: qqIp, where: qqWhere, how: SPLIT + '（腾讯）' });
+      // 只有国内网站看到的是中国大陆的地址才算泄露；看到的是别的国外地址（比如国内网站也走了另一条代理），不是你的真实 IP
+      if (cnIp && !exits.has(cnIp) && inCN(cnWhere)) found.push({ ip: cnIp, where: cnWhere, how: SPLIT + '（ip.cn）' });
+      if (qqIp && !exits.has(qqIp) && qqIp !== cnIp && inCN(qqWhere)) found.push({ ip: qqIp, where: qqWhere, how: SPLIT + '（腾讯）' });
+      const more = [[ipip && ipip.ip, ipipWhere, 'IPIP'], ...DOMESTIC_TRACE.map(([n], i) => [dTr[i] && dTr[i].ip, dTr[i] ? region(dTr[i].loc) : '', n])];
+      for (const [x, w, n] of more) if (x && !exits.has(x) && inCN(w) && !found.some((f) => f.ip === x)) found.push({ ip: x, where: w, how: SPLIT + '（' + n + '）' });
       for (const x of LEAK.webrtc) found.push({ ip: x, where: await look(x), how: 'WebRTC：网页不用任何权限就能读到这个地址。' });
       if (LEAK.v6) found.push({ ip: LEAK.v6.ip, where: LEAK.v6.where, how: 'IPv6：支持 IPv6 的网站会绕过代理直接连到你。' });
       const box = $('real');
@@ -566,9 +684,9 @@
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `<p class="muted" style="margin:4px 0 0">另外你的 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，但看不到具体 IP。</p>` : '');
       } else {
         box.className = 'real';
-        const cnBlocked = !cn && !qq1 && !qq2 && (gpt || cla || mine);
+        const cnBlocked = !cn && !qq1 && !qq2 && !ipip && (gpt || cla || mine);
         box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">' +
-          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截外国网站偷查国内 IP」在生效）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯）这几条路都只看到出口 IP，或者被拦住了。') +
+          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯、IPIP）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截外国网站偷查国内 IP」在生效）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯、IPIP 等）这几条路都只看到出口 IP，或者被拦住了。') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
       }
       box.hidden = false;
