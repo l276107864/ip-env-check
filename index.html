@@ -61,6 +61,10 @@
   .fix p { margin: 4px 0; }
   .fix .how { background: var(--soft); border-radius: 10px; padding: 10px 12px; margin-top: 6px; }
   .bad .fix .how { background: #fef2f2; }
+  .fixbtn { display: inline-flex; align-items: center; height: 34px; margin: 8px 8px 0 0; padding: 0 14px; border: 0; border-radius: 9px; background: var(--brand); color: #fff; font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
+  .fixbtn:hover { background: #1a52c8; }
+  .fixbtn[disabled] { opacity: .6; cursor: default; }
+  .fixmsg { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--ink); }
 
   .seen { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
   .seen td, .seen th { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -279,7 +283,7 @@
       const where = me[0].toFixed(2) + ', ' + me[1].toFixed(2);
       if (!ipGeo) return set('geo', 'part', 2, `网页拿到了位置 ${where}（IP 位置查不到，没法比较）`, '网页能拿到你的位置。', '建议在浏览器里把定位改成「阻止」，或用 GeoMatch 伪装成 IP 所在城市。');
       const d = km(me, ipGeo);
-      if (d > 300) set('geo', 'bad', 0, `测试结果：网页拿到了真实位置 ${where}，离 IP 所在地约 ${d} 公里`, '网页拿到的真实位置和 IP 所在地对不上，很容易被识别。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。');
+      if (d > 300) set('geo', 'bad', 0, `测试结果：网页拿到了真实位置 ${where}，离 IP 所在地约 ${d} 公里`, '网页拿到的真实位置和 IP 所在地对不上，可能分流泄露。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。' + FIX('geo'));
       else set('geo', 'ok', 4, `测试结果：网页拿到的位置 ${where}，和 IP 所在地相距约 ${d} 公里，对得上`);
     }, (e) => {
       set('geo', 'ok', 4, e.code === 1 ? '测试结果：网页拿不到定位（已拒绝）' : '测试结果：定位不可用');
@@ -310,10 +314,46 @@
   }
   const set = (id, state, score, detail, why, how) => { R[id] = { state, score, detail, why, how }; render(); };
   const GM = '用 <b>GeoMatch 插件</b> 点「匹配 IP 所在地」，或看下面的<a href="#fix">一键修改</a>。';
+  // GeoMatch 插件（装了的话会在本页回应）：一键修复
+  const FIX_ALWAYS = false;
+  let gmExt = null, gmSeq = 0, gmReady;
+  const gmPend = {};
+  const gmGot = new Promise((r) => (gmReady = r));
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.__gm !== 'res') return;
+    const d = e.data;
+    if (d.version) { gmExt = d; gmReady(); }
+    if (d.id && gmPend[d.id]) { gmPend[d.id](d); delete gmPend[d.id]; }
+  });
+  function gmCall(op, items) {
+    const id = ++gmSeq;
+    return new Promise((r) => { gmPend[id] = r; window.postMessage({ __gm: 'req', id, op, items }, location.origin); setTimeout(() => { if (gmPend[id]) { delete gmPend[id]; r(null); } }, 10000); });
+  }
+  gmCall('status');
+  const FIX = (items) => (FIX_ALWAYS || gmExt ? `<button type="button" class="fixbtn" data-fix="${items}">一键修复</button>` : '');
+  async function doFix(btn) {
+    const box = btn.parentNode;
+    let msg = box.querySelector('.fixmsg');
+    if (!msg) { msg = document.createElement('span'); msg.className = 'fixmsg'; btn.after(msg); }
+    if (!gmExt) {
+      msg.innerHTML = '一键修复要用 <b>GeoMatch 插件</b>（2.99 美元买断）。装好后刷新本页再点。';
+      $('fix').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    btn.disabled = true; msg.textContent = '正在修复…';
+    const r = await gmCall('fix', btn.dataset.fix.split(','));
+    btn.disabled = false;
+    if (!r) msg.textContent = '插件没有回应，刷新本页再试一次。';
+    else if (r.need === 'license') msg.innerHTML = '插件还没激活：点浏览器右上角的 <b>GeoMatch</b> 图标，买断（2.99 美元）或填授权码，然后再点一键修复。';
+    else if (r.ok) { msg.textContent = '已修好，正在重新检测…'; setTimeout(() => location.reload(), 700); }
+    else msg.textContent = '没修成，打开 GeoMatch 插件手动设置一下。';
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-fix]'); if (b) { e.preventDefault(); e.stopPropagation(); doFix(b); } }, true);
 
   function seenRow(who, ip, where) { const tr = document.createElement('tr'); tr.innerHTML = `<td>${esc(who)}</td><td>${esc(ip || '没连上')}</td><td>${esc(where || '')}</td>`; $('seen').appendChild(tr); }
 
   async function run() {
+    await Promise.race([gmGot, new Promise((r) => setTimeout(r, 700))]);
     for (const k in R) delete R[k];
     shodanTags = []; LEAK.webrtc = []; LEAK.v6 = null; LEAK.dns = null; $('real').hidden = true;
     $('seen').innerHTML = ''; ['xIp', 'xLoc', 'xOrg', 'xTz', 'xType'].forEach((k) => ($(k).textContent = '…'));
@@ -390,8 +430,8 @@
       else if (tzs.includes(mineTz)) set('tz', 'ok', 14, `${mineTz}，和 IP 一致`);
       else if (tzs.some((z) => offsetOf(z) === offsetOf(mineTz))) set('tz', 'ok', 14, `${mineTz}，和 IP 所在地（${tzs[0]}）是同一时差`);
       else if (cc !== 'CN' && /Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Macau|Taipei/.test(mineTz) && !['HK', 'MO', 'TW'].includes(cc))
-        set('tz', 'bad', 0, `${mineTz}（中国时区），IP 在${region(cc)}（${tzs[0]}）`, '网页一读时区就知道你人在中国，是最常见的露馅点。', `改成 <b>${esc(tzs[0])}</b>。${GM}`);
-      else set('tz', 'bad', 0, `${mineTz}，IP 所在地是 ${tzs[0]}`, '时区和 IP 所在地对不上。', `改成 <b>${esc(tzs[0])}</b>。${GM}`);
+        set('tz', 'bad', 0, `${mineTz}（中国时区），IP 在${region(cc)}（${tzs[0]}）`, '网页一读时区就知道你人在中国，是最常见的露馅点。', `改成 <b>${esc(tzs[0])}</b>。${GM}` + FIX('tz'));
+      else set('tz', 'bad', 0, `${mineTz}，IP 所在地是 ${tzs[0]}`, '时区和 IP 所在地对不上。', `改成 <b>${esc(tzs[0])}</b>。${GM}` + FIX('tz'));
     }
 
     // 8 / 9. 语言
@@ -402,10 +442,10 @@
       const zhOk = ['CN', 'HK', 'MO', 'TW'].includes(cc) || (cc === 'SG' && false);
       if (!cc) set('lang', 'na', 0, `首选语言 ${l}，IP 国家查不到`);
       else if (l.split('-')[0] === want && (want !== 'zh' || l === tLang || cc === 'CN')) set('lang', 'ok', 12, `${langName(l)}（${l}）`);
-      else set('lang', 'bad', 0, `${langName(l)}（${l}），${region(cc)}一般用${langName(tLang)}`, '网页能读到浏览器的首选语言，中文 + 美国 IP 很显眼。', `把首选语言改成 <b>${esc(langName(tLang))}（${esc(tLang)}）</b>。${GM}`);
+      else set('lang', 'bad', 0, `${langName(l)}（${l}），${region(cc)}一般用${langName(tLang)}`, '网页能读到浏览器的首选语言，中文 + 美国 IP 很显眼。', `把首选语言改成 <b>${esc(langName(tLang))}（${esc(tLang)}）</b>。${GM}` + FIX('lang'));
       const hasZh = ls.some((x) => /^zh/i.test(x));
       if (zhOk || !hasZh) set('langlist', 'ok', 4, ls.join(', '));
-      else set('langlist', 'bad', 0, `列表里有中文：${ls.join(', ')}`, '就算首选语言是英语，语言列表里带中文也会被网站看到（请求头 Accept-Language）。', `浏览器设置 → 语言，删掉中文。${GM}`);
+      else set('langlist', 'bad', 0, `列表里有中文：${ls.join(', ')}`, '就算首选语言是英语，语言列表里带中文也会被网站看到（请求头 Accept-Language）。', `浏览器设置 → 语言，删掉中文。${GM}` + FIX('langlist'));
     }
 
     // 10. 定位
@@ -415,7 +455,9 @@
     try {
       const p = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null;
       if (!p) set('geo', 'part', 2, '读不到定位权限，点「测试定位」确认', NOTE, TEST);
-      else if (p.state === 'granted') set('geo', 'bad', 0, '这个网站已被允许读取定位（不用问你就能拿到位置）', '网页能直接拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。' + TEST);
+      else if (gmExt && gmExt.paid && gmExt.geo === 'ip') set('geo', 'ok', 4, 'GeoMatch 已把定位伪装成 IP 所在城市（点「测试定位」可以验证）');
+      else if (gmExt && gmExt.paid && gmExt.geo === 'block') set('geo', 'ok', 4, 'GeoMatch 已替你拒绝网页读取定位');
+      else if (p.state === 'granted') set('geo', 'bad', 0, '这个网站已被允许读取定位（不用问你就能拿到位置）', '网页能直接拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。' + FIX('geo') + TEST);
       else if (p.state === 'denied') set('geo', 'ok', 4, '这个网站读取定位已被阻止（浏览器或系统层面）', NOTE, TEST);
       else set('geo', 'part', 3, '网站会弹窗问你要不要给位置；点「拒绝」就安全', NOTE + ' 你点「允许」的话，网站就拿到真实位置了。', '想一劳永逸：浏览器设置 → 隐私和安全 → 网站设置 → 位置 → 选「不允许网站查看您所在的位置」；或用 GeoMatch 插件把定位伪装成 IP 所在城市（网站拿到的是 IP 附近的位置）。' + TEST);
     } catch (e) { set('geo', 'part', 2, '读不到定位权限，点「测试定位」确认', NOTE, TEST); }
@@ -454,7 +496,7 @@
         LEAK.webrtc = leak;
         if (!r.ips.length) set('webrtc', 'ok', 12, '读不到公网地址（已防护）');
         else if (!leak.length) set('webrtc', 'ok', 12, `读到的是出口 ${r.ips.join('、')}`);
-        else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。`);
+        else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。` + FIX('webrtc'));
       })(),
       (async () => {
         try {
@@ -484,6 +526,7 @@
         box.className = 'real leak';
         box.innerHTML = '<h3>检测到你的真实 IP</h3><ul>' + found.map((f) => `<li><span class="ipv">${esc(f.ip)}</span>${f.where ? '（' + esc(f.where) + '）' : ''}<br><span class="muted">${esc(f.how)}</span></li>`).join('') + '</ul>' +
           (found.some((f) => f.how.startsWith('分流')) ? '<p style="margin:6px 0 0"><b>怎么堵：</b>装 <b>GeoMatch 插件</b>（会拦住外国网站偷偷调用国内查 IP 接口），或者上外国网站时把代理切到全局模式。</p>' : '') +
+          (FIX_ALWAYS || gmExt ? '<p style="margin:0">' + FIX(['split', LEAK.webrtc.length ? 'webrtc' : ''].filter(Boolean).join(',')) + '</p>' : '') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `<p class="muted" style="margin:4px 0 0">另外你的 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，但看不到具体 IP。</p>` : '');
       } else {
         box.className = 'real';
