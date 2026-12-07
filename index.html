@@ -130,7 +130,7 @@
       <button type="button" data-p="sys">改整台电脑</button>
     </div>
     <div class="pane" id="p-ext">
-      <p><b>装浏览器插件 GeoMatch</b>，点一下就把浏览器的时区和语言改成 IP 所在地，同时防 WebRTC 泄漏；换线路会自动跟着改；点「恢复中国环境」就全部还原。不改电脑系统，不用重启。</p>
+      <p><b>装浏览器插件 GeoMatch</b>，点一下就把浏览器的时区和语言改成 IP 所在地，同时防 WebRTC 泄漏、把网页拿到的定位换成 IP 所在城市；换线路会自动跟着改；点「恢复中国环境」就全部还原。不改电脑系统，不用重启。</p>
       <ol>
         <li>在 Chrome 应用商店或 Edge 加载项里搜索安装 GeoMatch。</li>
         <li>点浏览器右上角的 GeoMatch 图标，点「匹配 IP 所在地」。</li>
@@ -232,7 +232,7 @@
     { id: 'tz', pts: 14, name: '时区和 IP 所在地一致' },
     { id: 'lang', pts: 12, name: '首选语言和 IP 所在地一致' },
     { id: 'langlist', pts: 4, name: '浏览器语言列表里没有中文' },
-    { id: 'geo', pts: 4, name: '没有允许网页读取定位' },
+    { id: 'geo', pts: 4, name: '网页拿不到你的真实位置' },
   ];
   const R = {};
   let ipGeo = null;
@@ -245,8 +245,8 @@
       const where = me[0].toFixed(2) + ', ' + me[1].toFixed(2);
       if (!ipGeo) return set('geo', 'part', 2, `网页拿到了位置 ${where}（IP 位置查不到，没法比较）`, '网页能拿到你的位置。', '建议在浏览器里把定位改成「阻止」，或用 GeoMatch 伪装成 IP 所在城市。');
       const d = km(me, ipGeo);
-      if (d > 300) set('geo', 'bad', 0, `网页拿到的位置 ${where}，离 IP 所在地约 ${d} 公里`, '网页拿到的真实位置和 IP 所在地对不上，很容易被识别。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。');
-      else set('geo', 'ok', 4, `网页拿到的位置 ${where}，和 IP 所在地相距约 ${d} 公里`);
+      if (d > 300) set('geo', 'bad', 0, `测试结果：网页拿到了真实位置 ${where}，离 IP 所在地约 ${d} 公里`, '网页拿到的真实位置和 IP 所在地对不上，很容易被识别。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。');
+      else set('geo', 'ok', 4, `测试结果：网页拿到的位置 ${where}，和 IP 所在地相距约 ${d} 公里，对得上`);
     }, (e) => {
       set('geo', 'ok', 4, e.code === 1 ? '测试结果：网页拿不到定位（已拒绝）' : '测试结果：定位不可用');
     }, { timeout: 15000, maximumAge: 0 });
@@ -368,14 +368,15 @@
 
     // 10. 定位
     ipGeo = mine && typeof mine.lat === 'number' ? [mine.lat, mine.lon] : null;
-    const TEST = '<p><button class="btn ghost" type="button" data-geotest style="height:36px">测试定位</button> <span class="muted">会弹出定位授权，点「允许」才能测出网页能拿到的位置；测完记得把权限改回「阻止」。</span></p>';
+    const TEST = '<p><button class="btn ghost" type="button" data-geotest style="height:36px">测试定位</button> <span class="muted">实际向浏览器要一次位置。会弹出授权，点「允许」才测得出网页能拿到什么位置。</span></p>';
+    const NOTE = '这一项看的是「这个网站」的定位权限。电脑系统里给 Chrome 开了定位（Mac：系统设置 → 隐私与安全性 → 定位服务）并不代表网站能拿到位置，网站还要再经过浏览器问你一次。';
     try {
       const p = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null;
-      if (!p) set('geo', 'ok', 4, '浏览器不支持读取定位权限', '', TEST);
-      else if (p.state === 'granted') set('geo', 'bad', 0, '已允许网页读取定位', '允许定位后，网页能拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或在浏览器设置里关闭网站定位。GeoMatch 插件也能把定位伪装成 IP 所在城市或直接拒绝。' + TEST);
-      else if (p.state === 'denied') set('geo', 'ok', 4, '已禁止网页读取定位', '', TEST);
-      else set('geo', 'part', 3, '没有允许，但网页可以弹窗问你', '现在是「询问」状态，网页弹窗时只要你点「拒绝」就安全；改成「阻止」更省心。', '浏览器设置 → 隐私和安全 → 网站设置 → 位置 → 选「不允许网站查看您所在的位置」。' + TEST);
-    } catch (e) { set('geo', 'ok', 4, '读不到定位权限', '', TEST); }
+      if (!p) set('geo', 'part', 2, '读不到定位权限，点「测试定位」确认', NOTE, TEST);
+      else if (p.state === 'granted') set('geo', 'bad', 0, '这个网站已被允许读取定位（不用问你就能拿到位置）', '网页能直接拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。' + TEST);
+      else if (p.state === 'denied') set('geo', 'ok', 4, '这个网站读取定位已被阻止（浏览器或系统层面）', NOTE, TEST);
+      else set('geo', 'part', 3, '网站会弹窗问你要不要给位置；点「拒绝」就安全', NOTE + ' 你点「允许」的话，网站就拿到真实位置了。', '想一劳永逸：浏览器设置 → 隐私和安全 → 网站设置 → 位置 → 选「不允许网站查看您所在的位置」；或用 GeoMatch 插件把定位伪装成 IP 所在城市（网站拿到的是 IP 附近的位置）。' + TEST);
+    } catch (e) { set('geo', 'part', 2, '读不到定位权限，点「测试定位」确认', NOTE, TEST); }
 
     // 6. 代理标记、1. DNS、2. WebRTC、3. IPv6 并行
     await Promise.all([
