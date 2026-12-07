@@ -157,7 +157,7 @@
     <tbody id="seen"></tbody>
   </table>
 
-  <h2>连通性 <span class="muted">先建好连接，再测 3 次取最快</span></h2>
+  <h2>连通性</h2>
   <div class="pings" id="pings"></div>
   <p class="muted">走代理时，延迟是你到线路节点、再到网站的来回时间。从国内连美国东部（比如纽约）200–300ms 属于正常，300ms 以内标绿色。国内网站延迟和国外差不多，说明国内流量也绕了代理（慢，但不会泄露国内 IP）；国内网站特别快，说明在直连。显示「直连，IP 被拦截」是因为外国网页向国内网站发的请求都被插件拦了，这个页面测不到它的速度；你自己打开这些网站完全正常，走的是直连。</p>
 
@@ -443,7 +443,7 @@
     else if (p.cn && (p.s.every((x) => x === 'block') || (gmBlocking() && p.s.every((x) => x === 'err' || x === 'block')))) { ms = '<span class="ms bl">直连</span>'; p.note = 'IP 被拦截，不影响访问'; }
     else ms = `<span class="ms r">${p.s.includes('timeout') ? '超时' : '连不上'}</span>`;
     const dots = [0, 1, 2].map((i) => { const x = p.s[i]; return `<i class="${x == null ? '' : typeof x === 'number' ? lvl(x) : x === 'block' ? '' : 'r'}"></i>`; }).join('');
-    return `<div class="ping"><b>${esc(p.n)}${p.cn ? '<em>国内</em>' : ''}</b>${ms}<span class="sm">${dots}${p.note ? ' ' + esc(p.note) : ''}</span></div>`;
+    return `<div class="ping"><b>${esc(p.n)}</b>${ms}<span class="sm">${dots}${p.note ? ' ' + esc(p.note) : ''}</span></div>`;
   }
   async function runPings() {
     const st = PINGS.map((p) => ({ ...p, s: [] }));
