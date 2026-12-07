@@ -461,7 +461,10 @@
 
   // AI 服务
   const AI_NO = { ChatGPT: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Claude: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Gemini: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Grok: ['CN', 'HK', 'MO', 'KP', 'IR', 'SY', 'CU'] };
-  let aiRisk = false;
+  // 风险等级：家宽且已匹配 IP → 不标；家宽但真实环境/有泄露 → 第一档；机房、机场、VPN → 第二档（Claude 风控最严，高一级）
+  let aiRisk = 0; // 0 不标，1 家宽有露馅，2 不是家宽
+  const RISK = { ChatGPT: [0, 1, 2], Claude: [0, 2, 3], Gemini: [0, 1, 2], Grok: [0, 1, 2] };
+  const RISK_TXT = ['', '<span style="color:#ca8a04">低风险</span> ', '<span style="color:#ea580c">中风险</span> ', '<span style="color:var(--bad)">高风险</span> '];
   function renderAi(tr) {
     $('ai').innerHTML = Object.keys(AI_NO).map((k) => {
       const t = tr[k];
@@ -469,7 +472,7 @@
       if (t === 'wait') return `<div class="ping"><b>${esc(k)}</b><span class="ms">…</span><span class="sm">检测中</span></div>`;
       if (!t) ms = '<span class="ms r">连不上</span>';
       else if (AI_NO[k].includes(t.loc)) ms = `<span class="ms r">${esc(region(t.loc))}不支持</span>`;
-      else ms = aiRisk ? '<span class="ms g"><span style="color:var(--bad)">有风险</span> 能用</span>' : '<span class="ms g">能用</span>';
+      else ms = `<span class="ms g">${RISK_TXT[(RISK[k] || [0, 1, 2])[aiRisk]]}能用</span>`;
       return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? '它看到你在' + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
     }).join('');
   }
@@ -543,7 +546,7 @@
     const allExits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip, ...fTr.map((t) => t && t.ip)].filter(Boolean));
     renderSeen(new Set([ip, ...allExits].filter(Boolean)));
     const fBy = Object.fromEntries(FOREIGN.map(([n], i) => [n, fTr[i]]));
-    aiRisk = false;
+    aiRisk = 0;
     const aiTr = { ChatGPT: gpt, Claude: cla, Gemini: 'wait', Grok: fBy.Grok };
     renderAi(aiTr);
     // Gemini 没有公开的「查看你在哪」接口：能连上 gemini.google.com 就按出口所在国家判断
@@ -706,7 +709,9 @@
       }
       box.hidden = false;
       // 有泄露或浏览器环境和 IP 对不上：AI 服务虽然能用，但容易被风控
-      aiRisk = found.length > 0 || ['tz', 'lang', 'langlist', 'webrtc', 'ipv6', 'dns'].some((k) => R[k] && R[k].state === 'bad') || !!(gmExt && gmExt.mode === 'off');
+      const home = R.resi && R.resi.state === 'ok';
+      const exposed = found.length > 0 || ['tz', 'lang', 'langlist', 'webrtc', 'ipv6', 'dns'].some((k) => R[k] && R[k].state === 'bad') || !!(gmExt && gmExt.mode === 'off');
+      aiRisk = !home ? 2 : exposed ? 1 : 0;
       renderAi(aiTr);
     }
 
