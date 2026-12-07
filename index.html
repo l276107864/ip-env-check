@@ -516,7 +516,7 @@
       const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
       const found = [];
       const look = async (x) => { try { const j = await json('https://api.ipapi.is/?q=' + encodeURIComponent(x), 6000); return [j.country, j.region, j.city, j.company || String(j.asn || '').replace(/^AS\d+\s*/, '')].filter(Boolean).join(' · '); } catch (e) { return ''; } };
-      const SPLIT = '分流：国内网站走直连，看到的是你的国内宽带 IP。任何网页都能偷偷加载一个国内网站的「查 IP」接口，用同样办法拿到它。';
+      const SPLIT = '分流泄露：国内网站走直连，看到的是你的国内宽带 IP。任何网页都能偷偷加载一个国内网站的「查 IP」接口，用同样办法拿到它。';
       if (cnIp && !exits.has(cnIp)) found.push({ ip: cnIp, where: cnWhere, how: SPLIT + '（ip.cn）' });
       if (qqIp && !exits.has(qqIp) && qqIp !== cnIp) found.push({ ip: qqIp, where: qqWhere, how: SPLIT + '（腾讯）' });
       for (const x of LEAK.webrtc) found.push({ ip: x, where: await look(x), how: 'WebRTC：网页不用任何权限就能读到这个地址。' });
