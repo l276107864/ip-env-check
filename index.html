@@ -362,7 +362,10 @@
     render();
 
     const [mine, gpt, cla, site, cn, cnMore] = await Promise.all([
-      json('https://api.ipapi.is/').catch(() => null),
+      json('https://api.ipapi.is/').then((j) => (j && j.ip ? j : Promise.reject())).catch(() => json('https://ipinfo.io/json').then((j) => {
+        const ll = String(j.loc || '').split(',').map(Number);
+        return { ip: j.ip, timezone: j.timezone, city: j.city, region: j.region, company: String(j.org || '').replace(/^AS\d+\s*/, ''), asn: String(j.org || ''), lat: ll[0], lon: ll[1] };
+      })).catch(() => null),
       text('https://chatgpt.com/cdn-cgi/trace').then(trace).catch(() => null),
       text('https://claude.ai/cdn-cgi/trace').then(trace).catch(() => null),
       Promise.resolve(null),
