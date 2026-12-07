@@ -325,9 +325,10 @@
     if (d.version) { gmExt = d; gmReady(); }
     if (d.id && gmPend[d.id]) { gmPend[d.id](d); delete gmPend[d.id]; }
   });
+  let gmHint = null;
   function gmCall(op, items) {
     const id = ++gmSeq;
-    return new Promise((r) => { gmPend[id] = r; window.postMessage({ __gm: 'req', id, op, items }, location.origin); setTimeout(() => { if (gmPend[id]) { delete gmPend[id]; r(null); } }, 10000); });
+    return new Promise((r) => { gmPend[id] = r; window.postMessage({ __gm: 'req', id, op, items, hint: gmHint }, location.origin); setTimeout(() => { if (gmPend[id]) { delete gmPend[id]; r(null); } }, 10000); });
   }
   gmCall('status');
   const FIX = (items) => (FIX_ALWAYS || gmExt ? `<button type="button" class="fixbtn" data-fix="${items}">一键修复</button>` : '');
@@ -374,6 +375,7 @@
     const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
     const cc = (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
     const ipTz = (site && site.timezone) || (mine && mine.timezone) || COUNTRY_TZ[cc] || '';
+    gmHint = site && site.ip && site.timezone ? { ip: site.ip, tz: site.timezone } : null;
     const asnTxt = mine ? String(mine.asn || '') : '';
     const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
     const place = [region(cc), mine && mine.region, mine && mine.city].filter(Boolean).join(' · ');
