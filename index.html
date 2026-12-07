@@ -188,6 +188,11 @@
   const NO = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' };
   const CITY_ZH = { 'Hong Kong': '香港', 'Singapore': '新加坡', 'Tokyo': '东京', 'Osaka': '大阪', 'Seoul': '首尔', 'Taipei': '台北', 'Macau': '澳门', 'Los Angeles': '洛杉矶', 'San Jose': '圣何塞', 'San Francisco': '旧金山', 'Seattle': '西雅图', 'New York': '纽约', 'New York City': '纽约', 'Chicago': '芝加哥', 'Dallas': '达拉斯', 'Houston': '休斯顿', 'Miami': '迈阿密', 'Ashburn': '阿什本', 'Atlanta': '亚特兰大', 'Denver': '丹佛', 'Phoenix': '凤凰城', 'Las Vegas': '拉斯维加斯', 'London': '伦敦', 'Frankfurt am Main': '法兰克福', 'Frankfurt': '法兰克福', 'Amsterdam': '阿姆斯特丹', 'Paris': '巴黎', 'Sydney': '悉尼', 'Melbourne': '墨尔本', 'Toronto': '多伦多', 'Vancouver': '温哥华', 'Kuala Lumpur': '吉隆坡', 'Bangkok': '曼谷', 'Manila': '马尼拉', 'Jakarta': '雅加达', 'Mumbai': '孟买', 'Dubai': '迪拜',
     'California': '加利福尼亚州', 'New York State': '纽约州', 'NY': '纽约州', 'Texas': '得克萨斯州', 'Washington': '华盛顿州', 'Virginia': '弗吉尼亚州', 'Illinois': '伊利诺伊州', 'Florida': '佛罗里达州', 'New Jersey': '新泽西州', 'Oregon': '俄勒冈州', 'Georgia': '佐治亚州', 'Nevada': '内华达州', 'Arizona': '亚利桑那州', 'Colorado': '科罗拉多州', 'England': '英格兰', 'Hesse': '黑森州', 'Tokyo-to': '东京都', 'Central and Western': '中西区', 'Kwai Tsing': '葵青区' };
+  const zhCountry = (en) => {
+    try { const E = new Intl.DisplayNames(['en'], { type: 'region' }); const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      for (const x of A) for (const y of A) { let n = ''; try { n = E.of(x + y); } catch (e) {} if (n && n.toLowerCase() === String(en).toLowerCase()) return region(x + y); } } catch (e) {}
+    return en;
+  };
   const zhCity = (x) => (x ? CITY_ZH[x] || CITY_ZH[String(x).replace(/ (City|State)$/, '')] || x : '');
   const region = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'region' }); return (cc) => { try { return cc ? d.of(cc) : ''; } catch (e) { return cc; } }; } catch (e) { return (cc) => cc || ''; } })();
   const langName = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'language' }); return (l) => { try { return d.of(l); } catch (e) { return l; } }; } catch (e) { return (l) => l; } })();
@@ -262,7 +267,7 @@
   }
 
   const CHECKS = [
-    { id: 'dns', pts: 12, name: 'DNS 没有泄露' },
+    { id: 'dns', pts: 12, name: 'DNS 没有泄露，和出口在同一国家' },
     { id: 'webrtc', pts: 12, name: 'WebRTC 没有泄露真实 IP' },
     { id: 'ipv6', pts: 6, name: 'IPv6 没有绕过代理' },
     { id: 'same', pts: 14, name: 'ChatGPT、Claude 看到同一个出口' },
@@ -509,7 +514,14 @@
           const china = /\bChina\b/i.test(d.geo || '') && !/Hong Kong|Taiwan|Macao|Macau/i.test(d.geo || '');
           LEAK.dns = d;
           if (china) set('dns', 'bad', 0, `DNS 服务器在中国：${d.ip}（${d.geo}）`, '你访问哪些网站，国内运营商的 DNS 都看得到；而且国外网站会发现你的 DNS 在中国。', '在代理软件里打开「远程 DNS / fake-ip」，或在浏览器里打开「安全 DNS」并选 Cloudflare、Google。');
-          else set('dns', 'ok', 12, `${d.ip}（${d.geo}）`);
+          else {
+            let enName = '';
+            try { enName = cc ? new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) : ''; } catch (e) {}
+            const dnsCountry = String(d.geo || '').split(' - ')[0].trim();
+            const same = !enName || !dnsCountry || dnsCountry.toLowerCase() === enName.toLowerCase() || (cc === 'US' && /United States/i.test(dnsCountry)) || (cc === 'GB' && /United Kingdom/i.test(dnsCountry)) || (cc === 'HK' && /Hong Kong/i.test(dnsCountry)) || (cc === 'TW' && /Taiwan/i.test(dnsCountry));
+            if (same) set('dns', 'ok', 12, `${d.ip}（${d.geo}）`);
+            else set('dns', 'bad', 0, `DNS 所在地和出口 IP 不一致：DNS 在${zhCountry(dnsCountry)}，出口在${region(cc)}`, '网站能看到你用的 DNS 服务器在哪。DNS 和出口 IP 不在同一个国家，说明 DNS 没跟着代理走，容易被识别。', '在代理软件里打开「远程 DNS / fake-ip」，让 DNS 也从出口那边解析；或者在浏览器里打开「安全 DNS」选 Cloudflare、Google（它们会就近用出口所在地的节点）。');
+          }
         } catch (e) { set('dns', 'na', 0, '查询失败'); }
       })(),
       (async () => {
