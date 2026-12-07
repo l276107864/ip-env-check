@@ -159,7 +159,7 @@
 
   <h2>连通性 <span class="muted">从你的浏览器直接连，每个测 3 次</span></h2>
   <div class="pings" id="pings"></div>
-  <p class="muted">国内网站延迟和国外差不多，说明国内流量也绕了代理（慢，但不会泄露国内 IP）；国内网站特别快，说明在直连。</p>
+  <p class="muted">国内网站延迟和国外差不多，说明国内流量也绕了代理（慢，但不会泄露国内 IP）；国内网站特别快，说明在直连。显示「已被 GeoMatch 拦截」只代表这个页面没法偷偷测它，你直接打开这些网站完全正常。</p>
 
   <h2>AI 服务能不能用</h2>
   <div class="pings" id="ai"></div>
@@ -402,7 +402,7 @@
     const cnAllBlocked = ROWS.some((r) => !r.cn && r.ip) && ROWS.filter((r) => r.cn && !r.ip).length >= 3;
     for (const r of ROWS) {
       let ipCell, note = '';
-      if (!r.ip) ipCell = r.cn && gmBlocking() ? '<span class="bl">已被 GeoMatch 拦截</span><span class="note">防止外国网页查到你的国内 IP</span>' : r.cn && cnAllBlocked ? '<span class="bl">被拦截</span><span class="note">国内查 IP 接口都连不上，外国网页也查不到你的国内 IP</span>' : '<span class="muted">没连上</span>';
+      if (!r.ip) ipCell = r.cn && gmBlocking() ? '<span class="bl">已被 GeoMatch 拦截</span><span class="note">只拦外国网页偷查 IP，这个网站你照样能正常打开</span>' : r.cn && cnAllBlocked ? '<span class="bl">被拦截</span><span class="note">国内查 IP 接口都连不上，外国网页也查不到你的国内 IP</span>' : '<span class="muted">没连上</span>';
       else if (r.cn && !exits.has(r.ip) && inCN(r.where)) { ipCell = `<span class="lk">${esc(r.ip)}</span>`; note = '国内真实 IP，可被外国网页偷查'; }
       else if (!r.cn && main && r.ip !== main) { ipCell = `<span class="diff">${esc(r.ip)}</span>`; note = '和主出口不同'; }
       else ipCell = esc(r.ip);
@@ -439,10 +439,10 @@
     let ms;
     if (best != null) ms = `<span class="ms ${lvl(best)}">${best}ms</span>`;
     else if (!p.s.length) ms = '<span class="ms">…</span>';
-    else if (p.cn && gmBlocking() && p.s.every((x) => x === 'err')) ms = '<span class="ms bl">已被 GeoMatch 拦截</span>';
+    else if (p.cn && gmBlocking() && p.s.every((x) => x === 'err')) { ms = '<span class="ms bl">已被 GeoMatch 拦截</span>'; p.note = '只拦本页偷测，' + p.n + '照样能正常打开'; }
     else ms = `<span class="ms r">${p.s.includes('timeout') ? '超时' : '连不上'}</span>`;
     const dots = [0, 1, 2].map((i) => { const x = p.s[i]; return `<i class="${x == null ? '' : typeof x === 'number' ? lvl(x) : 'r'}"></i>`; }).join('');
-    return `<div class="ping"><b>${esc(p.n)}${p.cn ? '<em>国内</em>' : ''}</b>${ms}<span class="sm">${dots}</span></div>`;
+    return `<div class="ping"><b>${esc(p.n)}${p.cn ? '<em>国内</em>' : ''}</b>${ms}<span class="sm">${dots}${p.note ? ' ' + esc(p.note) : ''}</span></div>`;
   }
   async function runPings() {
     const st = PINGS.map((p) => ({ ...p, s: [] }));
@@ -687,7 +687,7 @@
         box.className = 'real';
         const cnBlocked = !cn && !qq1 && !qq2 && !ipip && (gpt || cla || mine);
         box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">' +
-          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯、IPIP）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截外国网站偷查国内 IP」在生效）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯、IPIP 等）这几条路都只看到出口 IP，或者被拦住了。') +
+          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯、IPIP）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截偷查国内 IP」在生效：它只拦外国网页在后台偷查，国内网站你照样正常打开）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯、IPIP 等）这几条路都只看到出口 IP，或者被拦住了。') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
       }
       box.hidden = false;
