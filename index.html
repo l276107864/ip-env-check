@@ -428,7 +428,7 @@
         } catch (e) { set('ipv6', 'ok', 6, '没有 IPv6 通道'); }
       })(),
     ]);
-    // IP 类型推断：机场（多人共用、会变）还是固定 IP
+    // IP 类型推断：疑似 VPN（多人共用、会变）还是固定 IP
     {
       const s2 = org + ' ' + asnTxt;
       const dc = DC.test(s2) && !ISP.test(s2);
@@ -449,12 +449,12 @@
       else if (hist.length >= 3) { score -= 1; why.push('最近几次检测出口都没变'); }
       let label;
       if (!ip) label = '—';
-      else if (score >= 3) label = '很可能是机场 IP（多人共用）';
-      else if (score >= 1) label = '偏向机场 / 机房 IP';
+      else if (score >= 3) label = '疑似 VPN（多人共用的出口）';
+      else if (score >= 1) label = '可能是 VPN / 机房 IP';
       else if (score <= -2) label = '像固定的家宽 IP';
       else label = '看不出来';
       $('xType').textContent = label;
-      $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，机场 IP 经常变。') : '';
+      $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，VPN 共享出口经常变。') : '';
     }
     $('rerun').disabled = false;
   }
