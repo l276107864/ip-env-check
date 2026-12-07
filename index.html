@@ -118,6 +118,9 @@
   }
   .fixbox[hidden] { display: none; }
   section[hidden], .card[hidden] { display: none; }
+  .extst { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; }
+  .extst.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .extst[hidden], .tabs[hidden], [id=tgtLine][hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -169,8 +172,9 @@
 
   <h2 id="fix">一键修改</h2>
   <div class="fixbox">
-    <h3>建议改成：<span class="target" id="tTz">—</span> <span class="target" id="tLang">—</span></h3>
+    <h3 id="tgtLine">建议改成：<span class="target" id="tTz">—</span> <span class="target" id="tLang">—</span></h3>
     <p class="muted" style="margin:0">按你现在的出口 IP 所在地算出来的。换了线路再检测一次，建议会跟着变。</p>
+    <div class="extst" id="extState" hidden></div>
     <div class="tabs" id="tabs">
       <button type="button" data-p="ext">电脑浏览器（推荐）</button>
       <button type="button" data-p="ios">iPhone / iPad</button>
@@ -734,11 +738,20 @@
       $('xType').textContent = label;
       $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，VPN 共享出口经常变。') : '';
     }
-    // 时区、语言都已经和 IP 所在地一致：不用再显示「怎么改」
+    // 「怎么改」按插件状态显示不同内容
     {
       const okEnv = ['tz', 'lang', 'langlist'].every((k) => R[k] && R[k].state === 'ok');
-      $('fix').hidden = okEnv;
-      const fb = document.querySelector('.fixbox'); if (fb) fb.hidden = okEnv;
+      const st = $('extState'), tabs = $('tabs'), tgt = $('tgtLine');
+      const panes = document.querySelectorAll('.pane');
+      let msg = '';
+      if (gmExt && !gmExt.paid) msg = '<b>GeoMatch 已安装，还没激活。</b>点浏览器右上角的 GeoMatch 图标，买断（2.99 美元）后点「匹配 IP 所在地」。';
+      else if (gmExt && gmExt.mode === 'off') msg = '<b>现在是真实环境。</b>插件没有改任何东西，网页看到的是你电脑本来的时区、语言和位置，也能查到你的国内 IP。点 GeoMatch 图标里的「匹配 IP 所在地」，或点上面的「一键修复全部问题」。';
+      else if (gmExt && okEnv) msg = '<b>已匹配 IP 所在地，无需修改。</b>换线路时插件会自动跟着改。想切回电脑本来的时区和语言，点 GeoMatch 图标里的「恢复真实环境」。';
+      else if (gmExt) msg = '<b>GeoMatch 正在匹配 IP 所在地，但还有项没对上。</b>点上面的「一键修复全部问题」，或刷新本页再测一次。';
+      st.innerHTML = msg; st.hidden = !msg;
+      st.className = 'extst' + (gmExt && gmExt.paid && gmExt.mode !== 'off' && okEnv ? ' good' : '');
+      tabs.hidden = !!gmExt; panes.forEach((p) => (p.style.display = gmExt ? 'none' : ''));
+      if (tgt) tgt.hidden = okEnv;
     }
     $('rerun').disabled = false;
   }
