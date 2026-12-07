@@ -49,6 +49,8 @@
   .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; background: #cbd5e1; }
   .ok .dot { background: var(--good); } .bad .dot { background: var(--bad); } .part .dot { background: var(--warn); } .na .dot { background: #94a3b8; }
   .item .t b { display: block; }
+  .gtest { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 8px; background: var(--brand); color: #fff; font: 600 13px/1.5 inherit; font-family: inherit; cursor: pointer; vertical-align: 1px; }
+  .gtest:hover { background: #1a52c8; }
   .item .t small { color: var(--mute); display: block; word-break: break-all; }
   .bad .t small { color: var(--bad); }
   .pts { font-variant-numeric: tabular-nums; color: var(--mute); font-size: 13px; white-space: nowrap; }
@@ -197,6 +199,25 @@
   }
   async function json(url, ms = 7000) { const r = await timed(url, ms); if (!r.ok) throw new Error(r.status); return r.json(); }
   async function text(url, ms = 7000) { const r = await timed(url, ms); if (!r.ok) throw new Error(r.status); return r.text(); }
+  // 国内网站常见的「看看你的 IP」接口（脚本方式加载，任何网站都能这样做）
+  function jsonp(url, ms = 6000) {
+    return new Promise((res) => {
+      const n = '_cb' + Math.random().toString(36).slice(2);
+      const sc = document.createElement('script');
+      const done = (v) => { try { delete window[n]; } catch (e) {} sc.remove(); res(v); };
+      window[n] = (d) => done(d);
+      sc.src = url.replace('CB', n); sc.onerror = () => done(null);
+      document.head.appendChild(sc); setTimeout(() => done(null), ms);
+    });
+  }
+  function scriptVar(url, name, ms = 6000) {
+    return new Promise((res) => {
+      const sc = document.createElement('script');
+      const done = (v) => { sc.remove(); res(v); };
+      sc.src = url; sc.onload = () => { const v = window[name]; try { delete window[name]; } catch (e) {} done(v || null); }; sc.onerror = () => done(null);
+      document.head.appendChild(sc); setTimeout(() => done(null), ms);
+    });
+  }
   const trace = (t) => Object.fromEntries(t.trim().split('\n').map((l) => l.split('=')).filter((x) => x.length === 2));
   const isV4 = (ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip);
   function isPublic(ip) {
@@ -275,9 +296,9 @@
       const sym = !r ? '…' : r.state === 'ok' ? '✓' : r.state === 'bad' ? '✗' : r.state === 'part' ? '!' : '–';
       const el = document.createElement('div');
       el.className = 'item ' + cls + (r && r.state === 'bad' && !el.dataset.closed ? ' open' : '');
-      el.innerHTML = `<button type="button" aria-expanded="false"><span class="dot">${sym}</span><span class="t"><b>${esc(c.name)}</b><small>${esc(r ? r.detail : '检测中…')}</small></span><span class="pts">${r && r.state !== 'na' ? (r.score + ' / ' + c.pts) : c.pts + ' 分'}</span><span class="chev">›</span></button>` +
+      el.innerHTML = `<button type="button" aria-expanded="false"><span class="dot">${sym}</span><span class="t"><b>${esc(c.name)}${c.id === 'geo' ? ' <span class="gtest" role="button" tabindex="0" data-geotest>测试定位</span>' : ''}</b><small>${esc(r ? r.detail : '检测中…')}</small></span><span class="pts">${r && r.state !== 'na' ? (r.score + ' / ' + c.pts) : c.pts + ' 分'}</span><span class="chev">›</span></button>` +
         `<div class="fix">${r && r.why ? '<p>' + r.why + '</p>' : ''}${r && r.how ? '<div class="how">' + r.how + '</div>' : ''}</div>`;
-      el.querySelector('button').onclick = () => el.classList.toggle('open');
+      el.querySelector('button').onclick = (e) => { if (!e.target.closest('[data-geotest]')) el.classList.toggle('open'); };
       list.appendChild(el);
     }
     const s = total ? Math.round(got / total * 100) : 0;
@@ -299,15 +320,17 @@
     $('rerun').disabled = true;
     render();
 
-    const [mine, gpt, cla, site, cn, shodanP] = await Promise.all([
+    const [mine, gpt, cla, site, cn, cnMore] = await Promise.all([
       json('https://api.ipapi.is/').catch(() => null),
       text('https://chatgpt.com/cdn-cgi/trace').then(trace).catch(() => null),
       text('https://claude.ai/cdn-cgi/trace').then(trace).catch(() => null),
       Promise.resolve(null),
       text('https://my.ip.cn/', 6000).catch(() => null),
-      Promise.resolve(null),
+      Promise.all([
+        jsonp('https://r.inews.qq.com/api/ip2city?otype=jsonp&callback=CB'),
+        scriptVar('https://vv.video.qq.com/checktime?otype=json', 'QZOutputJson'),
+      ]),
     ]);
-    void shodanP;
     const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
     const cc = (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
     const ipTz = (mine && mine.timezone) || (site && site.timezone) || COUNTRY_TZ[cc] || '';
@@ -324,7 +347,12 @@
     seenRow('Claude', cla && cla.ip, cla ? region(cla.loc) : '');
     let cnIp = '', cnWhere = '';
     if (cn) { const m = cn.match(/ip[：:]\s*([0-9a-f.:]+)/i); cnIp = m ? m[1] : ''; const w = cn.match(/归属地[：:]\s*([^\n]+)/); cnWhere = w ? w[1].trim() : ''; }
-    seenRow('国内网站', cnIp, cnWhere);
+    seenRow('国内网站（ip.cn）', cnIp, cnWhere);
+    const qq1 = cnMore[0] && cnMore[0].ip ? cnMore[0] : null;
+    const qq2 = cnMore[1] && cnMore[1].ip ? cnMore[1] : null;
+    const qqIp = (qq1 && qq1.ip) || (qq2 && qq2.ip) || '';
+    const qqWhere = qq1 ? [qq1.country, qq1.province, qq1.city, qq1.isp].filter(Boolean).join(' ') : '';
+    seenRow('国内网站（腾讯）', qqIp, qqWhere);
 
     // 目标环境
     const tLang = COUNTRY_LANG[cc] || 'en-US';
@@ -382,7 +410,7 @@
 
     // 10. 定位
     ipGeo = mine && typeof mine.lat === 'number' ? [mine.lat, mine.lon] : null;
-    const TEST = '<p><button class="btn ghost" type="button" data-geotest style="height:36px">测试定位</button> <span class="muted">实际向浏览器要一次位置。会弹出授权，点「允许」才测得出网页能拿到什么位置。</span></p>';
+    const TEST = '<p class="muted">点标题后面的「测试定位」，会实际向浏览器要一次位置（弹出授权时点「允许」才测得出网页能拿到什么位置）。</p>';
     const NOTE = '这一项看的是「这个网站」的定位权限。电脑系统里给 Chrome 开了定位（Mac：系统设置 → 隐私与安全性 → 定位服务）并不代表网站能拿到位置，网站还要再经过浏览器问你一次。';
     try {
       const p = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null;
@@ -446,17 +474,22 @@
       const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
       const found = [];
       const look = async (x) => { try { const j = await json('https://api.ipapi.is/?q=' + encodeURIComponent(x), 6000); return [j.country, j.region, j.city, j.company || String(j.asn || '').replace(/^AS\d+\s*/, '')].filter(Boolean).join(' · '); } catch (e) { return ''; } };
-      if (cnIp && !exits.has(cnIp)) found.push({ ip: cnIp, where: cnWhere, how: '分流：国内网站走直连，看到的是你的国内宽带 IP。任何网站只要从国内服务器加载一个小文件，就能用同样办法拿到它。' });
+      const SPLIT = '分流：国内网站走直连，看到的是你的国内宽带 IP。任何网页都能偷偷加载一个国内网站的「查 IP」接口，用同样办法拿到它。';
+      if (cnIp && !exits.has(cnIp)) found.push({ ip: cnIp, where: cnWhere, how: SPLIT + '（ip.cn）' });
+      if (qqIp && !exits.has(qqIp) && qqIp !== cnIp) found.push({ ip: qqIp, where: qqWhere, how: SPLIT + '（腾讯）' });
       for (const x of LEAK.webrtc) found.push({ ip: x, where: await look(x), how: 'WebRTC：网页不用任何权限就能读到这个地址。' });
       if (LEAK.v6) found.push({ ip: LEAK.v6.ip, where: LEAK.v6.where, how: 'IPv6：支持 IPv6 的网站会绕过代理直接连到你。' });
       const box = $('real');
       if (found.length) {
         box.className = 'real leak';
         box.innerHTML = '<h3>检测到你的真实 IP</h3><ul>' + found.map((f) => `<li><span class="ipv">${esc(f.ip)}</span>${f.where ? '（' + esc(f.where) + '）' : ''}<br><span class="muted">${esc(f.how)}</span></li>`).join('') + '</ul>' +
+          (found.some((f) => f.how.startsWith('分流')) ? '<p style="margin:6px 0 0"><b>怎么堵：</b>装 <b>GeoMatch 插件</b>（会拦住外国网站偷偷调用国内查 IP 接口），或者上外国网站时把代理切到全局模式。</p>' : '') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `<p class="muted" style="margin:4px 0 0">另外你的 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，但看不到具体 IP。</p>` : '');
       } else {
         box.className = 'real';
-        box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">WebRTC、IPv6、分流这几条路都只看到出口 IP。' +
+        const cnBlocked = !cn && !qq1 && !qq2 && (gpt || cla || mine);
+        box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">' +
+          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截外国网站偷查国内 IP」在生效）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯）这几条路都只看到出口 IP，或者被拦住了。') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
       }
       box.hidden = false;
@@ -502,6 +535,7 @@
 
   $('rerun').onclick = run;
   $('list').addEventListener('click', (e) => { if (e.target.closest('[data-geotest]')) { e.stopPropagation(); geoTest(); } });
+  $('list').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-geotest]')) { e.preventDefault(); e.stopPropagation(); geoTest(); } });
   render();
   run();
 })();

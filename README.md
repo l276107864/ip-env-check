@@ -21,13 +21,13 @@
 
 查不到结果的项不计入总分。
 
-页面顶部会汇总网页能拿到的真实 IP：分流时国内网站（ip.cn）看到的国内 IP、WebRTC 泄露的公网地址、绕过代理的国内 IPv6。
+页面顶部会汇总网页能拿到的真实 IP：分流时国内网站（ip.cn、腾讯的查 IP 接口）看到的国内 IP、WebRTC 泄露的公网地址、绕过代理的国内 IPv6。
 
 另外会推断出口是「疑似 VPN」（多人共用、经常变）还是「固定 IP」：看运营商是机房还是家宽、有没有 VPN 标记、这次各网站看到的出口是否一致，以及这台设备最近 3 天测到过几个不同出口（只存在浏览器本地）。这是推断，不计分。另外会显示国内网站（ip.cn）看到的 IP，用来确认分流是否正常。
 
 ## 用到的公开接口
 
-api.ipapi.is、chatgpt.com/cdn-cgi/trace、claude.ai/cdn-cgi/trace、my.ip.cn、edns.ip-api.com、api6.ipify.org、internetdb.shodan.io、stun.l.google.com。
+api.ipapi.is、chatgpt.com/cdn-cgi/trace、claude.ai/cdn-cgi/trace、my.ip.cn、r.inews.qq.com、vv.video.qq.com、edns.ip-api.com、api6.ipify.org、internetdb.shodan.io、stun.l.google.com。
 
 ## 许可
 
