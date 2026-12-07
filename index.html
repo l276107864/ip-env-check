@@ -235,6 +235,22 @@
     { id: 'geo', pts: 4, name: '没有允许网页读取定位' },
   ];
   const R = {};
+  let ipGeo = null;
+  function km(a, b) { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(h))); }
+  function geoTest() {
+    if (!navigator.geolocation) return set('geo', 'ok', 4, '浏览器没有定位功能');
+    R.geo && (R.geo.detail = '正在测试定位…', render());
+    navigator.geolocation.getCurrentPosition((p) => {
+      const me = [p.coords.latitude, p.coords.longitude];
+      const where = me[0].toFixed(2) + ', ' + me[1].toFixed(2);
+      if (!ipGeo) return set('geo', 'part', 2, `网页拿到了位置 ${where}（IP 位置查不到，没法比较）`, '网页能拿到你的位置。', '建议在浏览器里把定位改成「阻止」，或用 GeoMatch 伪装成 IP 所在城市。');
+      const d = km(me, ipGeo);
+      if (d > 300) set('geo', 'bad', 0, `网页拿到的位置 ${where}，离 IP 所在地约 ${d} 公里`, '网页拿到的真实位置和 IP 所在地对不上，很容易被识别。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或用 GeoMatch 插件把定位伪装成 IP 所在城市。');
+      else set('geo', 'ok', 4, `网页拿到的位置 ${where}，和 IP 所在地相距约 ${d} 公里`);
+    }, (e) => {
+      set('geo', 'ok', 4, e.code === 1 ? '测试结果：网页拿不到定位（已拒绝）' : '测试结果：定位不可用');
+    }, { timeout: 15000, maximumAge: 0 });
+  }
   function render() {
     const list = $('list'); list.innerHTML = '';
     let got = 0, total = 0, done = 0;
@@ -351,12 +367,15 @@
     }
 
     // 10. 定位
+    ipGeo = mine && typeof mine.lat === 'number' ? [mine.lat, mine.lon] : null;
+    const TEST = '<p><button class="btn ghost" type="button" data-geotest style="height:36px">测试定位</button> <span class="muted">会弹出定位授权，点「允许」才能测出网页能拿到的位置；测完记得把权限改回「阻止」。</span></p>';
     try {
       const p = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null;
-      if (!p) set('geo', 'ok', 4, '浏览器不支持读取');
-      else if (p.state === 'granted') set('geo', 'bad', 0, '已允许网页读取定位', '允许定位后，网页能拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或在浏览器设置里关闭网站定位。');
-      else set('geo', 'ok', 4, p.state === 'denied' ? '已禁止' : '没有允许（会先问你）');
-    } catch (e) { set('geo', 'ok', 4, '读不到定位权限'); }
+      if (!p) set('geo', 'ok', 4, '浏览器不支持读取定位权限', '', TEST);
+      else if (p.state === 'granted') set('geo', 'bad', 0, '已允许网页读取定位', '允许定位后，网页能拿到你的真实位置，和 IP 一对就露馅。', '浏览器地址栏左边的图标 → 网站设置 → 位置 → 改成「阻止」；或在浏览器设置里关闭网站定位。GeoMatch 插件也能把定位伪装成 IP 所在城市或直接拒绝。' + TEST);
+      else if (p.state === 'denied') set('geo', 'ok', 4, '已禁止网页读取定位', '', TEST);
+      else set('geo', 'part', 3, '没有允许，但网页可以弹窗问你', '现在是「询问」状态，网页弹窗时只要你点「拒绝」就安全；改成「阻止」更省心。', '浏览器设置 → 隐私和安全 → 网站设置 → 位置 → 选「不允许网站查看您所在的位置」。' + TEST);
+    } catch (e) { set('geo', 'ok', 4, '读不到定位权限', '', TEST); }
 
     // 6. 代理标记、1. DNS、2. WebRTC、3. IPv6 并行
     await Promise.all([
@@ -414,6 +433,7 @@
   show(/iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'ext');
 
   $('rerun').onclick = run;
+  $('list').addEventListener('click', (e) => { if (e.target.closest('[data-geotest]')) { e.stopPropagation(); geoTest(); } });
   render();
   run();
 })();
