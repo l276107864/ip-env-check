@@ -186,6 +186,9 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const NO = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' };
+  const CITY_ZH = { 'Hong Kong': '香港', 'Singapore': '新加坡', 'Tokyo': '东京', 'Osaka': '大阪', 'Seoul': '首尔', 'Taipei': '台北', 'Macau': '澳门', 'Los Angeles': '洛杉矶', 'San Jose': '圣何塞', 'San Francisco': '旧金山', 'Seattle': '西雅图', 'New York': '纽约', 'New York City': '纽约', 'Chicago': '芝加哥', 'Dallas': '达拉斯', 'Houston': '休斯顿', 'Miami': '迈阿密', 'Ashburn': '阿什本', 'Atlanta': '亚特兰大', 'Denver': '丹佛', 'Phoenix': '凤凰城', 'Las Vegas': '拉斯维加斯', 'London': '伦敦', 'Frankfurt am Main': '法兰克福', 'Frankfurt': '法兰克福', 'Amsterdam': '阿姆斯特丹', 'Paris': '巴黎', 'Sydney': '悉尼', 'Melbourne': '墨尔本', 'Toronto': '多伦多', 'Vancouver': '温哥华', 'Kuala Lumpur': '吉隆坡', 'Bangkok': '曼谷', 'Manila': '马尼拉', 'Jakarta': '雅加达', 'Mumbai': '孟买', 'Dubai': '迪拜',
+    'California': '加利福尼亚州', 'New York State': '纽约州', 'NY': '纽约州', 'Texas': '得克萨斯州', 'Washington': '华盛顿州', 'Virginia': '弗吉尼亚州', 'Illinois': '伊利诺伊州', 'Florida': '佛罗里达州', 'New Jersey': '新泽西州', 'Oregon': '俄勒冈州', 'Georgia': '佐治亚州', 'Nevada': '内华达州', 'Arizona': '亚利桑那州', 'Colorado': '科罗拉多州', 'England': '英格兰', 'Hesse': '黑森州', 'Tokyo-to': '东京都', 'Central and Western': '中西区', 'Kwai Tsing': '葵青区' };
+  const zhCity = (x) => (x ? CITY_ZH[x] || CITY_ZH[String(x).replace(/ (City|State)$/, '')] || x : '');
   const region = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'region' }); return (cc) => { try { return cc ? d.of(cc) : ''; } catch (e) { return cc; } }; } catch (e) { return (cc) => cc || ''; } })();
   const langName = (() => { try { const d = new Intl.DisplayNames(['zh-CN'], { type: 'language' }); return (l) => { try { return d.of(l); } catch (e) { return l; } }; } catch (e) { return (l) => l; } })();
   const COUNTRY_LANG = { US:'en-US', GB:'en-GB', CA:'en-CA', AU:'en-AU', NZ:'en-NZ', IE:'en-IE', SG:'en-SG', IN:'en-IN', PH:'en-PH', HK:'zh-HK', MO:'zh-HK', TW:'zh-TW', CN:'zh-CN',
@@ -376,18 +379,29 @@
       ]),
     ]);
     const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
-    const cc = (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
-    const ipTz = (site && site.timezone) || (mine && mine.timezone) || COUNTRY_TZ[cc] || '';
+    // 国家、时区都取「看到这个出口 IP」的那几家，避免不同出口、不同 IP 库拼在一起
+    const ccList = [site && site.ip === ip && site.country, gpt && gpt.ip === ip && gpt.loc, cla && cla.ip === ip && cla.loc].filter((x) => x && x !== 'XX');
+    const cc = ccList[0] || (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
+    const ipTz = (site && site.ip === ip && site.timezone) || (mine && mine.timezone) || (site && site.timezone) || COUNTRY_TZ[cc] || '';
     gmHint = site && site.ip && site.timezone ? { ip: site.ip, tz: site.timezone } : null;
     const asnTxt = mine ? String(mine.asn || '') : '';
     const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
-    const place = [region(cc), mine && mine.region, mine && mine.city].filter(Boolean).join(' · ');
+    const ccs = [...new Set(ccList)];
+    const cName = region(cc);
+    const seen = new Set([cName]);
+    const parts = [cName];
+    for (const x of [mine && mine.region, mine && mine.city]) {
+      const z = zhCity(x);
+      if (z && ![...seen].some((y) => y && (y.includes(z) || z.includes(y)))) { parts.push(z); seen.add(z); }
+    }
+    const place = parts.filter(Boolean).join(' · ') + (ccs.length > 1 ? `（各 IP 库说法不一：${ccs.map(region).join('、')}）` : '');
     $('xIp').textContent = ip || '查不到';
     $('xLoc').textContent = place || '—';
     $('xOrg').textContent = [org, asnTxt.match(/^AS\d+/) ? asnTxt.match(/^AS\d+/)[0] : ''].filter(Boolean).join(' · ') || '—';
     $('xTz').textContent = ipTz || '—';
 
     // 各网站看到的
+    seenRow('本站', site && site.ip, site ? [region(site.country), zhCity(site.city)].filter(Boolean).join(' · ') : '');
     seenRow('ChatGPT', gpt && gpt.ip, gpt ? region(gpt.loc) : '');
     seenRow('Claude', cla && cla.ip, cla ? region(cla.loc) : '');
     let cnIp = '', cnWhere = '';
