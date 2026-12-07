@@ -308,9 +308,10 @@
       el.querySelector('button').onclick = (e) => { if (!e.target.closest('[data-geotest]')) el.classList.toggle('open'); };
       list.appendChild(el);
     }
-    const s = total ? Math.round(got / total * 100) : 0;
+    const notHome = R.resi && R.resi.state === 'bad';
+    const s = notHome ? 0 : total ? Math.round(got / total * 100) : 0;
     $('score').textContent = total ? s : '—';
-    $('scoreSub').textContent = done < CHECKS.length ? `检测中 ${done}/${CHECKS.length}` : s >= 90 ? '很像本地用户' : s >= 70 ? '还有几项要改' : '容易被识别';
+    $('scoreSub').textContent = notHome ? '不是家庭宽带' : done < CHECKS.length ? `检测中 ${done}/${CHECKS.length}` : s >= 90 ? '很像本地用户' : s >= 70 ? '还有几项要改' : '容易被识别';
     const arc = $('arc'); const L = 2 * Math.PI * 52;
     arc.setAttribute('stroke-dasharray', `${(done ? s : 0) / 100 * L} ${L}`);
     arc.setAttribute('stroke', s >= 90 ? '#16a34a' : s >= 70 ? '#d97706' : '#dc2626');
@@ -436,9 +437,11 @@
     {
       const s = (org + ' ' + asnTxt);
       if (!mine) set('resi', 'na', 0, '查不到运营商');
-      else if (DC.test(s) && !ISP.test(s)) set('resi', 'bad', 0, `机房 IP：${org || asnTxt}`, '这个出口属于云服务器 / 机房，很多网站（ChatGPT、银行、电商）会对机房 IP 更严格。', '换成家庭宽带的固定 IP（住宅 IP）。');
-      else if (ISP.test(s)) set('resi', 'ok', 14, `家庭宽带：${org || asnTxt}`);
-      else set('resi', 'part', 7, `看不出类型：${org || asnTxt}`, '运营商名字不在常见家宽列表里，可能是小运营商，也可能是机房。', '如果是买的「住宅 IP」，一般没问题；不确定可以问线路商。');
+      else if (ISP.test(s) && !DC.test(s)) set('resi', 'ok', 14, `家庭宽带：${org || asnTxt}`);
+      else {
+        set('resi', 'bad', 0, `不是家庭宽带：${org || asnTxt}`, '出口不是家庭宽带（是机房、云服务器或 VPN 线路）。网站一看运营商就知道你在用代理，其他项做得再好也没用，所以总分直接记 0。', '换成家庭宽带的固定 IP（住宅 IP）。');
+        $('xOrg').innerHTML = esc($('xOrg').textContent) + ' <span style="color:var(--bad);font-weight:800">不是家庭宽带</span>';
+      }
     }
 
     // 7. 时区
