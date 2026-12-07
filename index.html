@@ -373,7 +373,7 @@
     ]);
     const ip = (mine && mine.ip) || (gpt && gpt.ip) || (cla && cla.ip) || (site && site.ip) || '';
     const cc = (gpt && gpt.loc) || (cla && cla.loc) || (site && site.country) || '';
-    const ipTz = (mine && mine.timezone) || (site && site.timezone) || COUNTRY_TZ[cc] || '';
+    const ipTz = (site && site.timezone) || (mine && mine.timezone) || COUNTRY_TZ[cc] || '';
     const asnTxt = mine ? String(mine.asn || '') : '';
     const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
     const place = [region(cc), mine && mine.region, mine && mine.city].filter(Boolean).join(' · ');
@@ -425,13 +425,15 @@
     // 7. 时区
     {
       const mineTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const tzs = [mine && mine.timezone, site && site.timezone, COUNTRY_TZ[cc]].filter(Boolean);
+      const tzs = [...new Set([site && site.timezone, mine && mine.timezone, COUNTRY_TZ[cc]].filter(Boolean))];
+      const dbTz = [...new Set([site && site.timezone, mine && mine.timezone].filter(Boolean))];
+      const TZNOTE = dbTz.length > 1 ? `各家 IP 库对这个 IP 的位置说法不一（${dbTz.join('、')}），不同网站用的库不同，检测结果也会不同。按主流的 ${dbTz[0]} 设置最稳。` : '';
       if (!tzs.length) set('tz', 'na', 0, `你的时区 ${mineTz}，IP 时区查不到`);
-      else if (tzs.includes(mineTz)) set('tz', 'ok', 14, `${mineTz}，和 IP 一致`);
+      else if (tzs.includes(mineTz)) set('tz', 'ok', 14, `${mineTz}，和 IP 一致`, TZNOTE);
       else if (tzs.some((z) => offsetOf(z) === offsetOf(mineTz))) set('tz', 'ok', 14, `${mineTz}，和 IP 所在地（${tzs[0]}）是同一时差`);
       else if (cc !== 'CN' && /Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Macau|Taipei/.test(mineTz) && !['HK', 'MO', 'TW'].includes(cc))
         set('tz', 'bad', 0, `${mineTz}（中国时区），IP 在${region(cc)}（${tzs[0]}）`, '网页一读时区就知道你人在中国，是最常见的露馅点。', `改成 <b>${esc(tzs[0])}</b>。${GM}` + FIX('tz'));
-      else set('tz', 'bad', 0, `${mineTz}，IP 所在地是 ${tzs[0]}`, '时区和 IP 所在地对不上。', `改成 <b>${esc(tzs[0])}</b>。${GM}` + FIX('tz'));
+      else set('tz', 'bad', 0, `${mineTz}，IP 所在地是 ${tzs[0]}`, '时区和 IP 所在地对不上。' + (TZNOTE ? ' ' + TZNOTE : ''), `改成 <b>${esc(tzs[0])}</b>。${GM}` + FIX('tz'));
     }
 
     // 8 / 9. 语言
@@ -491,10 +493,10 @@
       (async () => {
         const r = await webrtc();
         const exits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip].filter(Boolean));
-        if (!r.supported) return set('webrtc', 'ok', 12, 'WebRTC 已关闭');
+        if (!r.supported) return set('webrtc', 'part', 6, 'WebRTC 被关掉了', '不会泄露，但正常浏览器都有 WebRTC，被关掉反而像在藏东西，部分网站会当成风控特征。', '在代理软件里打开 TUN / 虚拟网卡模式，再用 <b>GeoMatch 插件</b>的 WebRTC 防泄漏：它会自动让网页读到出口 IP，又读不到真实 IP。卸掉其他完全禁用 WebRTC 的插件。');
         const leak = r.ips.filter((x) => !exits.has(x));
         LEAK.webrtc = leak;
-        if (!r.ips.length) set('webrtc', 'ok', 12, '读不到公网地址（已防护）');
+        if (!r.ips.length) set('webrtc', 'part', 6, '读不到任何公网地址', '没有泄露，但正常情况下网页能通过 WebRTC 读到出口 IP。什么都读不到，看起来像 WebRTC 被禁用，部分网站会当成风控特征。', '在代理软件里打开 TUN / 虚拟网卡模式，让 UDP 也走代理；装了 <b>GeoMatch 插件</b>的话它会自动改成「网页读到出口 IP」。卸掉其他完全禁用 WebRTC 的插件。' + FIX('webrtc'));
         else if (!leak.length) set('webrtc', 'ok', 12, `读到的是出口 ${r.ips.join('、')}`);
         else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。` + FIX('webrtc'));
       })(),
