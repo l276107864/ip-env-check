@@ -440,7 +440,7 @@
     let ms;
     if (best != null) ms = `<span class="ms ${lvl(best)}">${best}ms</span>`;
     else if (!p.s.length) ms = '<span class="ms">…</span>';
-    else if (p.cn && (p.s.every((x) => x === 'block') || (gmBlocking() && p.s.every((x) => x === 'err' || x === 'block')))) { ms = '<span class="ms bl">直连</span>'; p.note = '直连，IP 被拦截，不影响访问'; }
+    else if (p.cn && (p.s.every((x) => x === 'block') || (gmBlocking() && p.s.every((x) => x === 'err' || x === 'block')))) { ms = '<span class="ms bl">直连</span>'; p.note = 'IP 被拦截，不影响访问'; }
     else ms = `<span class="ms r">${p.s.includes('timeout') ? '超时' : '连不上'}</span>`;
     const dots = [0, 1, 2].map((i) => { const x = p.s[i]; return `<i class="${x == null ? '' : typeof x === 'number' ? lvl(x) : x === 'block' ? '' : 'r'}"></i>`; }).join('');
     return `<div class="ping"><b>${esc(p.n)}${p.cn ? '<em>国内</em>' : ''}</b>${ms}<span class="sm">${dots}${p.note ? ' ' + esc(p.note) : ''}</span></div>`;
