@@ -455,6 +455,7 @@
 
   // AI 服务
   const AI_NO = { ChatGPT: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Claude: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Gemini: ['CN', 'HK', 'MO', 'RU', 'BY', 'KP', 'IR', 'SY', 'CU'], Grok: ['CN', 'HK', 'MO', 'KP', 'IR', 'SY', 'CU'] };
+  let aiRisk = false;
   function renderAi(tr) {
     $('ai').innerHTML = Object.keys(AI_NO).map((k) => {
       const t = tr[k];
@@ -462,7 +463,7 @@
       if (t === 'wait') return `<div class="ping"><b>${esc(k)}</b><span class="ms">…</span><span class="sm">检测中</span></div>`;
       if (!t) ms = '<span class="ms r">连不上</span>';
       else if (AI_NO[k].includes(t.loc)) ms = `<span class="ms r">${esc(region(t.loc))}不支持</span>`;
-      else ms = '<span class="ms g">能用</span>';
+      else ms = aiRisk ? '<span class="ms g"><span style="color:var(--bad)">有风险</span> 能用</span>' : '<span class="ms g">能用</span>';
       return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? '它看到你在' + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
     }).join('');
   }
@@ -536,6 +537,7 @@
     const allExits = new Set([mine && mine.ip, gpt && gpt.ip, cla && cla.ip, site && site.ip, ...fTr.map((t) => t && t.ip)].filter(Boolean));
     renderSeen(new Set([ip, ...allExits].filter(Boolean)));
     const fBy = Object.fromEntries(FOREIGN.map(([n], i) => [n, fTr[i]]));
+    aiRisk = false;
     const aiTr = { ChatGPT: gpt, Claude: cla, Gemini: 'wait', Grok: fBy.Grok };
     renderAi(aiTr);
     // Gemini 没有公开的「查看你在哪」接口：能连上 gemini.google.com 就按出口所在国家判断
@@ -697,6 +699,9 @@
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
       }
       box.hidden = false;
+      // 有泄露或浏览器环境和 IP 对不上：AI 服务虽然能用，但容易被风控
+      aiRisk = found.length > 0 || ['tz', 'lang', 'langlist', 'webrtc', 'ipv6', 'dns'].some((k) => R[k] && R[k].state === 'bad') || !!(gmExt && gmExt.mode === 'off');
+      renderAi(aiTr);
     }
 
     // IP 类型推断：疑似 VPN（多人共用、会变）还是固定 IP
