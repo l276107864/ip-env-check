@@ -478,7 +478,7 @@
     }
 
     // 10. 定位
-    ipGeo = mine && typeof mine.lat === 'number' ? [mine.lat, mine.lon] : null;
+    ipGeo = site && site.ip === ip && typeof site.lat === 'number' ? [site.lat, site.lon] : mine && typeof mine.lat === 'number' && !isNaN(mine.lat) ? [mine.lat, mine.lon] : null;
     const TEST = '<p class="muted">点标题后面的「测试定位」，会实际向浏览器要一次位置（弹出授权时点「允许」才测得出网页能拿到什么位置）。</p>';
     const NOTE = '这一项看的是「这个网站」的定位权限。电脑系统里给 Chrome 开了定位（Mac：系统设置 → 隐私与安全性 → 定位服务）并不代表网站能拿到位置，网站还要再经过浏览器问你一次。';
     try {
