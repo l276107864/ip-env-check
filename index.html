@@ -441,7 +441,7 @@
       const want = tLang.split('-')[0];
       const zhOk = ['CN', 'HK', 'MO', 'TW'].includes(cc) || (cc === 'SG' && false);
       if (!cc) set('lang', 'na', 0, `首选语言 ${l}，IP 国家查不到`);
-      else if (l.split('-')[0] === want && (want !== 'zh' || l === tLang || cc === 'CN')) set('lang', 'ok', 12, `${langName(l)}（${l}）`);
+      else if (l.split('-')[0] === want && (want !== 'zh' || l === tLang || cc === 'CN')) set('lang', 'ok', 12, `${langName(l)}（${l}）`, '', cc !== 'CN' && want !== 'zh' ? '提示：已登录的谷歌、YouTube 等网站会优先用账号里保存的语言。如果它们还是显示中文，去 <a href="https://myaccount.google.com/language" target="_blank" rel="noopener">谷歌账号 → 语言</a> 把首选语言改掉。' : '');
       else set('lang', 'bad', 0, `${langName(l)}（${l}），${region(cc)}一般用${langName(tLang)}`, '网页能读到浏览器的首选语言，中文 + 美国 IP 很显眼。', `把首选语言改成 <b>${esc(langName(tLang))}（${esc(tLang)}）</b>。${GM}` + FIX('lang'));
       const hasZh = ls.some((x) => /^zh/i.test(x));
       if (zhOk || !hasZh) set('langlist', 'ok', 4, ls.join(', '));
