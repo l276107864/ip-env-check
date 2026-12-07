@@ -463,7 +463,7 @@
       if (!t) ms = '<span class="ms r">连不上</span>';
       else if (AI_NO[k].includes(t.loc)) ms = `<span class="ms r">${esc(region(t.loc))}不支持</span>`;
       else ms = '<span class="ms g">能用</span>';
-      return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? (t.byExit ? '连得上，你的出口在' : '它看到你在') + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
+      return `<div class="ping"><b>${esc(k)}</b>${ms}<span class="sm">${t ? '它看到你在' + esc(region(t.loc) || t.loc) + '（' + esc(t.ip) + '）' : '网络不通或被拦截'}</span></div>`;
     }).join('');
   }
 
