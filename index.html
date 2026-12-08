@@ -373,16 +373,16 @@
   }
 
   const CHECKS = [
-    { id: 'dns', pts: 12, name: 'DNS 没有泄露，和出口在同一国家' },
-    { id: 'webrtc', pts: 12, name: 'WebRTC 没有泄露真实 IP' },
-    { id: 'ipv6', pts: 6, name: 'IPv6 没有绕过代理' },
-    { id: 'same', pts: 14, name: 'ChatGPT、Claude 看到同一个出口' },
-    { id: 'resi', pts: 14, name: '出口是家庭宽带' },
-    { id: 'clean', pts: 8, name: 'IP 没有被标记为代理' },
-    { id: 'tz', pts: 14, name: '时区和 IP 所在地一致' },
-    { id: 'lang', pts: 12, name: '首选语言和 IP 所在地一致' },
-    { id: 'langlist', pts: 4, name: '浏览器语言列表里没有中文' },
-    { id: 'geo', pts: 4, name: '网页拿不到你的真实位置' },
+    { id: 'dns', pts: 12, name: 'DNS 没有泄露，和出口在同一国家', bad: 'DNS 和出口不在同一国家' },
+    { id: 'webrtc', pts: 12, name: 'WebRTC 没有泄露真实 IP', bad: 'WebRTC 泄露了真实 IP' },
+    { id: 'ipv6', pts: 6, name: 'IPv6 没有绕过代理', bad: 'IPv6 绕过了代理' },
+    { id: 'same', pts: 14, name: 'ChatGPT、Claude 看到同一个出口', bad: '不同网站看到的出口不一样' },
+    { id: 'resi', pts: 14, name: '出口是家庭宽带', bad: '出口不是家庭宽带' },
+    { id: 'clean', pts: 8, name: 'IP 没有被标记为代理', bad: 'IP 被标记为代理' },
+    { id: 'tz', pts: 14, name: '时区和 IP 所在地一致', bad: '时区和 IP 所在地不一致' },
+    { id: 'lang', pts: 12, name: '首选语言和 IP 所在地一致', bad: '首选语言和 IP 所在地不一致' },
+    { id: 'langlist', pts: 4, name: '浏览器语言列表里没有中文', bad: '浏览器语言列表里有中文' },
+    { id: 'geo', pts: 4, name: '网页拿不到你的真实位置', bad: '网页能拿到你的真实位置' },
   ];
   const R = {};
   let ipGeo = null;
@@ -414,7 +414,7 @@
       const sym = !r ? '…' : r.state === 'ok' ? '✓' : r.state === 'bad' ? '✗' : r.state === 'part' ? '!' : '–';
       const el = document.createElement('div');
       el.className = 'item ' + cls + (r && r.state === 'bad' && !el.dataset.closed ? ' open' : '');
-      el.innerHTML = `<button type="button" aria-expanded="false"><span class="dot">${sym}</span><span class="t"><b>${esc(c.name)}${c.id === 'geo' ? ' <span class="gtest" role="button" tabindex="0" data-geotest>测试定位</span>' : ''}</b><small>${esc(r ? r.detail : '检测中…')}</small></span><span class="pts">${r && r.state !== 'na' ? (r.score + ' / ' + c.pts) : c.pts + ' 分'}</span><span class="chev">›</span></button>` +
+      el.innerHTML = `<button type="button" aria-expanded="false"><span class="dot">${sym}</span><span class="t"><b>${esc(r && r.state === 'bad' && c.bad ? c.bad : c.name)}${c.id === 'geo' ? ' <span class="gtest" role="button" tabindex="0" data-geotest>测试定位</span>' : ''}</b><small>${esc(r ? r.detail : '检测中…')}</small></span><span class="pts">${r && r.state !== 'na' ? (r.score + ' / ' + c.pts) : c.pts + ' 分'}</span><span class="chev">›</span></button>` +
         `<div class="fix">${r && r.why ? '<p>' + r.why + '</p>' : ''}${r && r.how ? '<div class="how">' + r.how + '</div>' : ''}</div>`;
       el.querySelector('button').onclick = (e) => { if (!e.target.closest('[data-geotest]')) el.classList.toggle('open'); };
       if (r && (r.state === 'ok' || r.state === 'na')) { lo.appendChild(el); nOk++; } else { lb.appendChild(el); if (r) nBad++; }
