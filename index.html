@@ -375,6 +375,9 @@
     return new Promise((r) => { gmPend[id] = r; window.postMessage({ __gm: 'req', id, op, items, hint: gmHint }, location.origin); setTimeout(() => { if (gmPend[id]) { delete gmPend[id]; r(null); } }, 10000); });
   }
   gmCall('status');
+  // 无痕窗口检测（Chrome 无痕的存储配额远小于普通窗口）
+  let isIncog = false;
+  try { if (navigator.webkitTemporaryStorage && /Chrome/.test(navigator.userAgent)) navigator.webkitTemporaryStorage.queryUsageAndQuota((u, q) => { const lim = (performance.memory && performance.memory.jsHeapSizeLimit) || 1073741824; isIncog = Math.round(q / 1048576) < Math.round(lim / 1048576) * 2; }); } catch (e) {}
   const FIX = (items) => (FIX_ALWAYS || gmExt ? `<button type="button" class="fixbtn" data-fix="${items}">一键修复</button>` : '');
   async function doFix(btn) {
     const box = btn.parentNode;
@@ -663,7 +666,9 @@
         if (!r.supported) return set('webrtc', 'part', 6, 'WebRTC 被关掉了', '不会泄露，但正常浏览器都有 WebRTC，被关掉反而像在藏东西，部分网站会当成风控特征。', '在代理软件里打开 TUN / 虚拟网卡模式，再用 <b>GeoMatch 插件</b>的 WebRTC 防泄漏：它会自动让网页读到出口 IP，又读不到真实 IP。卸掉其他完全禁用 WebRTC 的插件。');
         const leak = r.ips.filter((x) => !exits.has(x));
         LEAK.webrtc = leak;
-        if (!r.ips.length) set('webrtc', 'part', 6, '读不到任何公网地址', '没有泄露，但正常情况下网页能通过 WebRTC 读到出口 IP。什么都读不到，看起来像 WebRTC 被禁用，部分网站会当成风控特征。', '在代理软件里打开 TUN / 虚拟网卡模式，让 UDP 也走代理；装了 <b>GeoMatch 插件</b>的话它会自动改成「网页读到出口 IP」。卸掉其他完全禁用 WebRTC 的插件。' + FIX('webrtc'));
+        if (!r.ips.length) { await Promise.race([gmGot, new Promise((x) => setTimeout(x, 1500))]); }
+        if (!r.ips.length && gmExt && gmExt.webrtc) set('webrtc', 'ok', 12, '已被 GeoMatch 屏蔽，不会泄露', 'GeoMatch 让 WebRTC 只走代理，你的线路 UDP 没走代理，所以网页什么都读不到，真实 IP 也就漏不出去。', '换成 UDP 也走代理的线路（代理软件开 TUN 模式）后，插件会自动改成让网页读到出口 IP。');
+        else if (!r.ips.length) set('webrtc', 'part', 6, '读不到任何公网地址', '没有泄露，但正常情况下网页能通过 WebRTC 读到出口 IP。什么都读不到，看起来像 WebRTC 被禁用，部分网站会当成风控特征。', '在代理软件里打开 TUN / 虚拟网卡模式，让 UDP 也走代理；装了 <b>GeoMatch 插件</b>的话它会自动改成「网页读到出口 IP」。卸掉其他完全禁用 WebRTC 的插件。' + FIX('webrtc'));
         else if (!leak.length) set('webrtc', 'ok', 12, `读到的是出口 ${r.ips.join('、')}`, '注意：如果你给某个网站开了麦克风或摄像头权限，那个网站通过 WebRTC 还能看到电脑网卡上的 IPv6 地址（国内宽带的 IPv6 是真实地址，代理盖不住）。', 'Mac：系统设置 → 网络 → Wi-Fi → 详细信息 → TCP/IP → 「配置 IPv6」选「仅本地链接」。Windows：网络适配器属性里取消勾选 IPv6。');
         else set('webrtc', 'bad', 0, `泄露了：${leak.join('、')}`, '网页通过 WebRTC 读到了一个不是出口的公网地址，多半是你的真实 IP。', `用 <b>GeoMatch 插件</b>（自带 WebRTC 防泄漏），或者在代理软件里开启 TUN / 增强模式。` + FIX('webrtc'));
       })(),
@@ -749,11 +754,13 @@
       const st = $('extState'), tabs = $('tabs'), tgt = $('tgtLine');
       const panes = document.querySelectorAll('.pane');
       let msg = '';
+      if (!gmExt && isIncog) msg = '<b>你现在用的是无痕窗口，插件在这里没运行。</b>Chrome 默认不让扩展在无痕窗口里工作，所以时区、语言、防泄漏都没改。装了 GeoMatch 的话：打开 chrome://extensions → GeoMatch「详细信息」→ 打开「在无痕模式下启用」，然后重开无痕窗口。';
       if (gmExt && !gmExt.paid) msg = '<b>GeoMatch 已安装，还没激活。</b>点浏览器右上角的 GeoMatch 图标，买断（2.99 美元）后点「匹配 IP 所在地」。';
       else if (gmExt && gmExt.mode === 'off') msg = '<b>现在是真实环境。</b>插件没有改任何东西，网页看到的是你电脑本来的时区、语言和位置，也能查到你的国内 IP。点 GeoMatch 图标里的「匹配 IP 所在地」，或点上面的「一键修复全部问题」。';
       else if (gmExt && okEnv) msg = '<b>已匹配 IP 所在地，无需修改。</b>换线路时插件会自动跟着改。想切回电脑本来的时区和语言，点 GeoMatch 图标里的「恢复真实环境」。';
       else if (gmExt) msg = '<b>GeoMatch 正在匹配 IP 所在地，但还有项没对上。</b>点上面的「一键修复全部问题」，或刷新本页再测一次。';
       st.innerHTML = msg; st.hidden = !msg;
+      if (!gmExt && isIncog && !document.getElementById('incogTop')) { const b = document.createElement('div'); b.id = 'incogTop'; b.className = 'extst'; b.style.margin = '0 0 14px'; b.innerHTML = msg; const host = document.querySelector('main.wrap') || document.querySelector('.wrap'); host.prepend(b); }
       st.className = 'extst' + (gmExt && gmExt.paid && gmExt.mode !== 'off' && okEnv ? ' good' : '');
       tabs.hidden = !!gmExt; panes.forEach((p) => (p.style.display = gmExt ? 'none' : ''));
       if (tgt) tgt.hidden = okEnv;
