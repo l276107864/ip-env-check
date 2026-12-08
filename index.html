@@ -121,6 +121,20 @@
   .row .diff { color: var(--warn); font-weight: 700; }
 
   /* 连通性、AI：同一种卡片，四列等宽 */
+  .hero { align-items: start; }
+  .hero .ring { margin-top: 6px; }
+  .hero .lead { margin-bottom: 14px; }
+  .hero .kv { margin: 0 0 12px; gap: 8px; }
+  .hero .kv > div { min-height: 0; padding: 9px 12px; background: rgba(241,245,252,.9); }
+  .hero .kv b { font-size: 14.5px; }
+  .hero .real { padding: 10px 14px; margin: 0 0 14px; border-radius: var(--r2); text-align: left; }
+  .hero .real.ok { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .hero .real.ok b { color: var(--good); white-space: nowrap; }
+  .hero .real.ok .muted { font-size: 13px; }
+  .hero .real h3 { font-size: 15px; }
+  .hero .actions { margin-top: 0; }
+  .hmain { min-width: 0; width: 100%; }
+  .hero .kv { text-align: left; }
   .pings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .ping { border: 1px solid var(--line); background: #fff; border-radius: var(--r2); padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; min-height: 76px; }
   .ping b { font-size: 15px; }
@@ -158,6 +172,8 @@
     .actions .btn { flex: 1 1 140px; }
     .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kv > div:nth-child(n+3) { grid-column: span 2; min-height: 0; }
+    .hero .kv > div:nth-child(n+3) { grid-column: auto; } .hero .kv > div.w2 { grid-column: span 2; }
+    .hero .kv b { font-size: 13px; } .hero .kv > div { padding: 8px 10px; }
     .item > button { grid-template-columns: 26px 1fr auto; padding: 13px 12px; gap: 10px; }
     .item .chev { display: none; }
     .fix { padding: 0 12px 14px 12px; }
@@ -179,10 +195,19 @@
       <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#e8eef8" stroke-width="12"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="#2164f0" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 400"/></svg>
       <div class="n"><div><b id="score">—</b><small id="scoreSub">检测中…</small></div></div>
     </div>
-    <div>
+    <div class="hmain">
       <p class="eyebrow">网络环境检查</p>
       <h1 id="verdict">正在检测…</h1>
-      <p class="lead">看看网站眼里的你，像不像 IP 所在地的本地用户。10 项共 100 分，检测都在你的浏览器里完成，结果不上传。</p>
+      <p class="lead">网站眼里的你，像不像 IP 所在地的本地用户。10 项共 100 分，在你的浏览器里检测，结果不上传。</p>
+      <div class="kv">
+        <div><span>出口 IP</span><b id="xIp">—</b></div>
+        <div><span>所在地</span><b id="xLoc">—</b></div>
+        <div><span>IP 时区</span><b id="xTz">—</b></div>
+        <div><span>IP 类型（推断）</span><b id="xType">—</b></div>
+        <div class="w2"><span>运营商</span><b id="xOrg">—</b></div>
+      </div>
+      <p class="desc" id="xWhy" hidden></p>
+      <div class="real" id="real" hidden></div>
       <div class="actions">
         <button class="btn" id="fixAll" type="button" hidden>一键修复全部问题</button>
         <button class="btn ghost" id="rerun" type="button">重新检测</button>
@@ -191,24 +216,9 @@
   </section>
 
   <section class="card">
-    <div class="sh"><h2>你的出口</h2></div>
-    <div class="kv">
-      <div><span>出口 IP</span><b id="xIp">—</b></div>
-      <div><span>所在地</span><b id="xLoc">—</b></div>
-      <div><span>IP 时区</span><b id="xTz">—</b></div>
-      <div class="w2"><span>运营商</span><b id="xOrg">—</b></div>
-      <div><span>IP 类型（推断）</span><b id="xType">—</b></div>
-    </div>
-    <p class="desc" id="xWhy"></p>
-  </section>
-
-  <section class="card">
-    <div class="sh"><h2>AI 服务能不能用</h2></div>
+    <div class="sh"><h2>AI 服务能不能用</h2><span class="muted">按它们自己的服务器看到的你判断</span></div>
     <div class="pings" id="ai"></div>
-    <p class="desc">按这些服务自己的服务器看到的你所在国家判断。</p>
   </section>
-
-  <div class="real" id="real" hidden></div>
 
   <section class="card">
     <div class="sh"><h2>需要处理<span class="cnt" id="badN">…</span></h2><span class="muted">点一项看原因和改法</span></div>
@@ -590,7 +600,7 @@
     gmHint = site && site.ip && site.timezone ? { ip: site.ip, tz: site.timezone } : null;
     const asnTxt = mine ? String(mine.asn || '') : '';
     const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
-    const mcc = mine && mine.ip === ip ? String((mine.location && mine.location.country_code) || mine.country || '').toUpperCase() : '';
+    let mcc = mine && mine.ip === ip ? String((mine.location && mine.location.country_code) || mine.country_code || mine.country || '').toUpperCase() : ''; if (!/^[A-Z]{2}$/.test(mcc)) mcc = '';
     const ccs = [...new Set([...ccList, mcc].filter((x) => /^[A-Z]{2}$/.test(x)))];
     const cName = region(cc);
     const seen = new Set([cName]);
@@ -779,15 +789,14 @@
       if (found.length) {
         box.className = 'real leak';
         box.innerHTML = '<h3>检测到你的真实 IP</h3><ul>' + found.map((f) => `<li><span class="ipv">${esc(f.ip)}</span>${f.where ? '（' + esc(f.where) + '）' : ''}<br><span class="muted">${esc(f.how)}</span></li>`).join('') + '</ul>' +
-          (found.some((f) => f.how.startsWith('分流')) ? '<p style="margin:6px 0 0"><b>怎么堵：</b>装 <b>GeoMatch 插件</b>（会拦住外国网站偷偷调用国内查 IP 接口），或者上外国网站时把代理切到全局模式。</p>' : '') +
-          (FIX_ALWAYS || gmExt ? '<p style="margin:0">' + FIX(['split', LEAK.webrtc.length ? 'webrtc' : ''].filter(Boolean).join(',')) + '</p>' : '') +
+          (found.some((f) => f.how.startsWith('分流')) ? '<p style="margin:6px 0 0"><b>怎么堵：</b>用 <b>GeoMatch 插件</b>拦住外国网页偷查国内 IP（国内网站照常打开），或者把代理切到全局模式。</p>' : '') +
           (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `<p class="muted" style="margin:4px 0 0">另外你的 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，但看不到具体 IP。</p>` : '');
       } else {
-        box.className = 'real';
+        box.className = 'real ok';
         const cnBlocked = !cn && !qq1 && !qq2 && !ipip && (gpt || cla || mine);
-        box.innerHTML = '<h3>没有测到你的真实 IP</h3><p class="muted" style="margin:0">' +
-          (cnBlocked ? '国内网站的查 IP 接口（ip.cn、腾讯、IPIP）全部被拦住了，网页拿不到你的国内宽带 IP（GeoMatch 插件的「拦截偷查国内 IP」在生效：它只拦外国网页在后台偷查，国内网站你照样正常打开）。WebRTC、IPv6 也只看到出口 IP。' : 'WebRTC、IPv6、国内网站（ip.cn、腾讯、IPIP 等）这几条路都只看到出口 IP，或者被拦住了。') +
-          (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `不过 DNS 服务器在国内（${esc(LEAK.dns.geo)}），网站能看出你在中国，只是看不到具体 IP。` : '') + '</p>';
+        box.innerHTML = '<b>✓ 没有测到你的真实 IP</b><span class="muted">' +
+          (cnBlocked ? '国内查 IP 接口已被拦住，WebRTC、IPv6 只看到出口 IP' : 'WebRTC、IPv6、国内查 IP 网站都只看到出口 IP') +
+          (LEAK.dns && /\bChina\b/i.test(LEAK.dns.geo || '') ? `；但 DNS 在国内（${esc(LEAK.dns.geo)}）` : '') + '</span>';
       }
       box.hidden = false;
       // 有泄露或浏览器环境和 IP 对不上：AI 服务虽然能用，但容易被风控
@@ -823,7 +832,7 @@
       else if (score <= -2) label = '像固定的家宽 IP';
       else label = '看不出来';
       $('xType').textContent = label;
-      $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，VPN 共享出口经常变。') : '';
+      $('xType').title = $('xWhy').textContent = ip ? ('IP 类型是推断的：' + (why.length ? why.join('；') : '没有明显特征') + '。多检测几次（尤其隔几小时）会更准：固定 IP 每次都一样，VPN 共享出口经常变。') : '';
     }
     // 一键修复全部：插件能修的项
     {
