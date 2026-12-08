@@ -414,9 +414,12 @@
     $('badN').textContent = finished ? nBad : '…'; $('badN').className = 'cnt' + (finished && !nBad ? ' z' : '');
     $('allOk').style.display = finished && !nBad ? 'block' : 'none';
     const notHome = R.resi && R.resi.state === 'bad';
-    const s = notHome ? 0 : total ? Math.round(got / total * 100) : 0;
+    // 不是家宽：按实际得分算，但最高 59 分（红色），并醒目提示
+    const raw = total ? Math.round(got / total * 100) : 0;
+    const s = notHome ? Math.min(raw, 59) : raw;
     $('score').textContent = total ? s : '—';
     $('verdict').textContent = !finished ? '正在检测…' : notHome ? '出口不是家庭宽带' : s >= 90 ? '很像 IP 所在地的本地用户' : s >= 70 ? '还有几项要改' : '容易被识别出在用代理';
+    { const lead = document.querySelector('.hero .lead'); if (lead) { if (!lead.dataset.t) lead.dataset.t = lead.innerHTML; lead.innerHTML = finished && notHome ? '<b style="color:var(--bad)">你的出口是机房或机场 IP，不是家庭宽带。</b>别的项再好，ChatGPT、Claude 这类网站也容易把它当成代理，最高只给 59 分。想要高分，换成家宽固定 IP 线路。' : lead.dataset.t; } }
     $('scoreSub').textContent = notHome ? '不是家庭宽带' : done < CHECKS.length ? `检测中 ${done}/${CHECKS.length}` : s >= 90 ? '很像本地用户' : s >= 70 ? '还有几项要改' : '容易被识别';
     const arc = $('arc'); const L = 2 * Math.PI * 52;
     arc.setAttribute('stroke-dasharray', `${(done ? s : 0) / 100 * L} ${L}`);
@@ -488,7 +491,14 @@
     // 出口汇总
     const by = new Map();
     for (const r of ROWS) if (r.ip) { const x = by.get(r.ip) || { n: 0, where: r.where, cn: r.cn && !exits.has(r.ip) && inCN(r.where) }; x.n++; if (!x.where) x.where = r.where; by.set(r.ip, x); }
-    $('exits').innerHTML = by.size ? [...by].map(([k, v]) => `<div class="${v.cn ? 'cnr' : ''}"><b>${esc(k)}</b><small>${esc(v.where || '')}${v.where ? ' · ' : ''}${v.n} 个网站看到${v.cn ? ' · 国内真实 IP' : ''}</small></div>`).join('') : '';
+    $('exits').innerHTML = by.size ? [...by].map(([k, v]) => `<div class="${v.cn ? 'cnr' : ''}"><b>${esc(k)}</b><small>${k.includes(':') ? 'IPv6 · ' : ''}${esc(v.where || '')}${v.where ? ' · ' : ''}${v.n} 个网站看到${v.cn ? ' · 国内真实 IP' : ''}</small></div>`).join('') : '';
+    const fx = [...by].filter(([, v]) => !v.cn);
+    if (fx.length > 1) {
+      const v6 = fx.filter(([k]) => k.includes(':')).length, places = new Set(fx.map(([, v]) => v.where).filter(Boolean));
+      const n = document.createElement('p'); n.className = 'muted'; n.style.cssText = 'flex-basis:100%;margin:2px 0 0;font-size:13px';
+      n.textContent = `不同网站看到了 ${fx.length} 个出口${places.size > 1 ? '，分布在' + [...places].join('、') : ''}。` + (v6 ? '其中有 IPv6 地址：线路给 IPv6 走了另一条出口。' : '') + '常见于机场节点负载均衡或自动切换，网站会觉得你一会儿在这、一会儿在那。用同一个固定 IP、关掉负载均衡，或者在代理软件里关掉 IPv6，就只剩一个出口。';
+      $('exits').appendChild(n);
+    }
   }
 
   // 连通性
@@ -580,11 +590,12 @@
     gmHint = site && site.ip && site.timezone ? { ip: site.ip, tz: site.timezone } : null;
     const asnTxt = mine ? String(mine.asn || '') : '';
     const org = mine ? (mine.company || asnTxt.replace(/^AS\d+\s*/, '')) : '';
-    const ccs = [...new Set(ccList)];
+    const mcc = mine && mine.ip === ip ? String((mine.location && mine.location.country_code) || mine.country || '').toUpperCase() : '';
+    const ccs = [...new Set([...ccList, mcc].filter((x) => /^[A-Z]{2}$/.test(x)))];
     const cName = region(cc);
     const seen = new Set([cName]);
     const parts = [cName];
-    for (const x of [mine && mine.region, mine && mine.city]) {
+    for (const x of (!mcc || mcc === cc ? [mine && mine.region, mine && mine.city] : [])) {
       const z = zhCity(x);
       if (z && ![...seen].some((y) => y && (y.includes(z) || z.includes(y)))) { parts.push(z); seen.add(z); }
     }
