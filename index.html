@@ -136,6 +136,9 @@
   .hmain { min-width: 0; width: 100%; }
   .hero .kv { text-align: left; }
   #fix.wait #tabs, #fix.wait .pane { display: none !important; }
+  .gmcta { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r2); background: linear-gradient(135deg, #eef4ff, #f5f3ff); border: 1px solid #dbe5fb; }
+  .gmcta > div { flex: 1 1 320px; } .gmcta b { font-size: 16px; } .gmcta p { margin: 4px 0 0; color: var(--mute); }
+  .gmcta .btn { flex: 0 0 auto; text-decoration: none; }
   .pings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .ping { border: 1px solid var(--line); background: #fff; border-radius: var(--r2); padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; min-height: 76px; }
   .ping b { font-size: 15px; }
@@ -255,13 +258,10 @@
       <button type="button" data-p="sys">改整台电脑</button>
     </div>
     <div class="pane" id="p-ext">
-      <p><b>装浏览器插件 GeoMatch</b>，点一下就把浏览器的时区和语言改成 IP 所在地，同时防 WebRTC 泄漏、把网页拿到的定位换成 IP 所在城市；换线路会自动跟着改；点「恢复真实环境」就全部还原。不改电脑系统，不用重启。</p>
-      <ol>
-        <li>在 Chrome 应用商店或 Edge 加载项里搜索安装 GeoMatch。</li>
-        <li>点浏览器右上角的 GeoMatch 图标，点「匹配 IP 所在地」。</li>
-        <li>刷新这个页面，再检测一次。</li>
-      </ol>
-      <p class="muted">工具栏图标显示出口国家：绿色表示时区语言和 IP 一致，红色表示不一致。</p>
+      <div class="gmcta">
+        <div><b>GeoMatch 浏览器插件</b><p>点一下，时区、语言、定位全部改成 IP 所在地，并拦住网页偷查你的真实 IP。换线路自动跟着改，随时一键恢复。</p></div>
+        <span class="muted">在 Chrome 应用商店搜索 GeoMatch 安装</span>
+      </div>
     </div>
     <div class="pane" id="p-ios">
       <ol>
